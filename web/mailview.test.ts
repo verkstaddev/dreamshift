@@ -310,3 +310,11 @@ test("formatAddr escapes backslashes so parseAddrs keeps the recipient list inta
     { name: "Foo\\Bar", email: "fb@example.com" },
   ]);
 });
+
+test("formatAddr keeps quotes in a recipient name on round trip", () => {
+  const quoted = { name: 'Robert "Bob" Smith', email: "bob@example.com" };
+  assert.equal(formatAddr(quoted), '"Robert \\"Bob\\" Smith" <bob@example.com>');
+  assert.deepEqual(parseAddrs(formatAddr(quoted)), [quoted]);
+  const mixed = { name: 'A\\"B, C', email: "c@example.com" };
+  assert.deepEqual(parseAddrs(formatAddr(mixed)), [mixed]);
+});
