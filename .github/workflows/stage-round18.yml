@@ -1,0 +1,21 @@
+name: stage round18
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round18
+          fetch-depth: 1
+      - name: push branches
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz.b64 -C /tmp/stage
+          git fetch https://github.com/dreamshiftdev/dreamshift.git refs/heads/master:refs/remotes/upstream/master
+          git fetch /tmp/stage/bundle.bin 'refs/heads/fix/carddraft-expiry:refs/remotes/staged/carddraft-expiry' 'refs/heads/fix/linkcard-title-cut:refs/remotes/staged/linkcard-title-cut'
+          git push origin +refs/remotes/staged/carddraft-expiry:refs/heads/fix/carddraft-expiry +refs/remotes/staged/linkcard-title-cut:refs/heads/fix/linkcard-title-cut
