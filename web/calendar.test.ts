@@ -33,3 +33,9 @@ test("parseDay: a YYYY-MM-DD is that calendar day here, in any time zone (not mi
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()], [2026, 11, 14, 0]);
   assert.equal(parseDay("14.12.2026"), null);
 });
+
+test("parseDay: an impossible calendar day is null, not rolled into another day", () => {
+  for (const v of ["2026-02-30", "2026-02-29", "2026-13-01", "2026-00-10", "2026-12-32"]) assert.equal(parseDay(v), null, v);
+  assert.ok(parseDay("2028-02-29"));
+  assert.equal(dayLabel("2026-02-30", new Date(2026, 2, 2)), "");
+});
