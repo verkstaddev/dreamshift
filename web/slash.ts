@@ -117,7 +117,7 @@ export function parseSlash(text: string): { name: string; args: string } | null 
   // A trailing " (MCP)" is part of an MCP prompt's command name (the SDK's note).
   // The name as a Chinese or Japanese keyboard types it ("／ｃｏｍｐａｃｔ") is the same command (textin.ts); the
   // arguments stay as typed.
-  const m = /^\/([\p{L}\p{M}\p{N}_:.-]+(?: \(MCP\))?)(?:[ \t]+([\s\S]*))?$/u.exec(plainHead(text.trim()));
+  const m = /^\/([\p{L}\p{M}\p{N}_:.-]+(?: \(MCP\))?)(?:[ \t\u3000]+([\s\S]*))?$/u.exec(plainHead(text.trim()));
   return m ? { name: m[1], args: (m[2] ?? "").trim() } : null;
 }
 

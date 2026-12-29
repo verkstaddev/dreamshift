@@ -50,6 +50,7 @@ test("sending: a mapped command runs in Dreamshift; /compact with instructions a
   assert.equal(parseSlash("no command"), null);
   // A Chinese or Japanese keyboard's full-width name is the same command; its arguments stay as typed.
   assert.deepEqual(parseSlash("／ｒｅｖｉｅｗ １２３"), { name: "review", args: "１２３" });
+  assert.deepEqual(parseSlash("／ｒｅｖｉｅｗ　１２３"), { name: "review", args: "１２３" });
   assert.equal(commandText("／ｃｏｍｐａｃｔ 要点，保留"), "/compact 要点，保留");
   assert.equal(commandText("不是命令／ｘ"), "不是命令／ｘ");
   assert.equal(slashAction("／ｍｏｄｅｌ", list)?.slash.name, "model");
