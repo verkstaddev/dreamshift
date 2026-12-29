@@ -73,6 +73,9 @@ test("ariaKeys: a key hint as aria-keyshortcuts, ⌘ is Meta on the Mac and Cont
   assert.equal(mac("⌘⇧J"), "Shift+Meta+J", "the order of the symbols does not matter");
   assert.equal(mac("⌃⌥R"), "Control+Alt+R");
   assert.equal(win("Ctrl+3"), "Control+3", "ModelPicker writes Ctrl+ itself off the Mac");
+  assert.equal(win("Ctrl+Shift+M"), "Control+Shift+M", "keyText writes several modifiers with Ctrl+");
+  assert.equal(win("Ctrl+Alt+L"), "Control+Alt+L");
+  assert.equal(mac("Ctrl+Shift+M"), "Control+Shift+M");
   assert.equal(mac("⇧↵"), "Shift+Enter");
   assert.equal(mac("⌥↵"), "Alt+Enter");
   for (const esc of ["esc", "Esc"]) assert.equal(mac(esc), "Escape");

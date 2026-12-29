@@ -148,9 +148,14 @@ const ARIA_KEY: Record<string, string> = { '↵': 'Enter', esc: 'Escape', '↑':
  */
 export function ariaKeys(hint: string | number | false | null | undefined, mac = IS_MAC): string | undefined {
   if (hint === false || hint === null || hint === undefined) return undefined;
-  const m = /^((?:(?:[⌃⌘⌥⇧]|Ctrl\+) ?)*)(.+)$/.exec(String(hint).trim());
+  const m = /^((?:(?:[⌃⌘⌥⇧]|Ctrl\+|Alt\+|Shift\+) ?)*)(.+)$/i.exec(String(hint).trim());
   if (!m) return undefined;
-  const mods = [...new Set([...m[1].replace(/Ctrl\+/g, '⌃').replace(/ /g, '')].map((c) => ARIA_MOD[c](mac)))].sort((a, b) => ARIA_MOD_ORDER.indexOf(a) - ARIA_MOD_ORDER.indexOf(b));
+  const symbols = m[1]
+    .replace(/Ctrl\+/gi, '⌃')
+    .replace(/Alt\+/gi, '⌥')
+    .replace(/Shift\+/gi, '⇧')
+    .replace(/ /g, '');
+  const mods = [...new Set([...symbols].map((c) => ARIA_MOD[c](mac)))].sort((a, b) => ARIA_MOD_ORDER.indexOf(a) - ARIA_MOD_ORDER.indexOf(b));
   const raw = m[2];
   const key = ARIA_KEY[raw] ?? ARIA_KEY[raw.toLowerCase()] ?? ([...raw].length === 1 && !/[⌃⌘⌥⇧\s–]/.test(raw) ? raw.toUpperCase() : /^F(?:[1-9]|1[0-2])$/.test(raw) ? raw : '');
   return key ? [...mods, key].join('+') : undefined;
