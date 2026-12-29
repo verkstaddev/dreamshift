@@ -223,6 +223,8 @@ test('pickName: the last step of the selector, short', () => {
   assert.equal(pickName('div.card'), 'div.card');
   assert.equal(pickName('main > section:nth-child(2) > button.btn.primary'), 'button.btn.primary');
   assert.equal(pickName('ul > li:nth-of-type(3)'), 'li');
+  assert.equal(pickName('main > button[data-testid="next>step"]', 60), 'button[data-testid="next>step"]');
+  assert.equal(pickName('main > button[data-testid="a\\">b"]', 60), 'button[data-testid="a\\">b"]');
   assert.equal(pickName('div.a-very-long-class-name-that-goes-on-and-on'), 'div.a-very-long-class-name-…');
   assert.equal(pickName(''), '');
   // Not half an emoji either.

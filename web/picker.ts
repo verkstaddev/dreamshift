@@ -811,7 +811,19 @@ export function pickBlock(picks: Array<{ pick: Picked; n: number }>): string {
 
 /** A picked element's short name for a chip: the last step of its selector ("div.card", "button#save"), cut to `max`. */
 export function pickName(selector: string, max = 28): string {
-  const last = selector.split('>').pop()!.trim().replace(/:nth-(child|of-type)\(\d+\)/g, '') || selector.trim();
+  let start = 0;
+  let quote = '';
+  let brackets = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === '\\') i++;
+    else if (quote) quote = c === quote ? '' : quote;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === '[') brackets++;
+    else if (c === ']') brackets = Math.max(0, brackets - 1);
+    else if (c === '>' && !brackets) start = i + 1;
+  }
+  const last = selector.slice(start).trim().replace(/:nth-(child|of-type)\(\d+\)/g, '') || selector.trim();
   return clipDots(last, max);
 }
 
