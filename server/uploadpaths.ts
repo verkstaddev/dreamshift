@@ -47,7 +47,8 @@ export function uploadCopyName(real: string): string {
  * a deeper path, a folder itself or anything outside root is no download.
  */
 export function downloadProfile(real: string, root: string): string | null {
-  if (!real.startsWith(root)) return null;
-  const parts = real.slice(root.length).split(path.sep);
+  const rel = path.relative(root, real);
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+  const parts = rel.split(path.sep);
   return parts.length === 2 && parts[0] && parts[1] ? parts[0] : null;
 }
