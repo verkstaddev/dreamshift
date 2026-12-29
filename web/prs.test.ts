@@ -22,7 +22,10 @@ test("prQuery: number, #number, repo#n, owner/repo#n, link; other text is no PR"
   assert.deepEqual(prQuery("App#7"), { num: 7, name: "app" });
   assert.deepEqual(prQuery("Acme/App#7"), { num: 7, repo: "acme/app" });
   assert.deepEqual(prQuery("https://github.com/Acme/App/pull/7/files"), { num: 7, repo: "acme/app" });
+  assert.deepEqual(prQuery("https://github.com/Acme/App/pull/7#discussion_r1"), { num: 7, repo: "acme/app" });
   assert.equal(prQuery("fix login"), null);
+  assert.equal(prQuery("see https://github.com/Acme/App/pull/7"), null, "a link inside other text is not a PR search");
+  assert.equal(prQuery("https://github.com/Acme/App/pull/7/files now"), null);
   assert.equal(prQuery("#"), null);
 });
 

@@ -3,6 +3,7 @@
 // link. Pure, shared by the server and the web.
 
 const PR_URL = /https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)/gi;
+const PR_LINK = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#]\S*)?$/i;
 
 /** How many PRs a task keeps (the newest). */
 export const PRS_MAX = 20;
@@ -31,7 +32,7 @@ export type PrQuery = { num: number; repo?: string; name?: string };
 /** A search that names one PR: "123", "#123", "repo#123", "owner/repo#123" or its link; null for any other text. */
 export function prQuery(q: string): PrQuery | null {
   const s = q.trim();
-  const url = [...s.matchAll(PR_URL)][0];
+  const url = PR_LINK.exec(s);
   if (url) return { num: Number(url[3]), repo: `${url[1]}/${url[2]}`.toLowerCase() };
   const m = /^(?:(?:([A-Za-z0-9_.-]+)\/)?([A-Za-z0-9_.-]+))?#(\d{1,7})$/.exec(s) ?? /^()()(\d{1,7})$/.exec(s);
   if (!m) return null;
