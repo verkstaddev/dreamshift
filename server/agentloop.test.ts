@@ -790,6 +790,18 @@ test('instructions: the person\'s CLAUDE.md with imports, then the project\'s CL
   assert.equal(loopInstructions(path.join(bare, 'none'), bare), '');
 });
 
+test('instructions cut at the limit keep an emoji whole', () => {
+  const home = fs.mkdtempSync(path.join(dir, 'cut-'));
+  const repo = path.join(home, 'repo');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  const before = 'x'.repeat(INSTRUCTIONS_MAX.project - 1);
+  const rest = '🚀tail';
+  fs.writeFileSync(path.join(repo, 'CLAUDE.md'), `${before}${rest}`);
+  const text = loopInstructions(repo, home);
+  assert.ok(text.includes(`${before}\n\n[Dreamshift: cut after ${before.length} of ${before.length + rest.length} characters. Read ${path.join(repo, 'CLAUDE.md')} for the rest when the task needs it.]`));
+  assert.ok(!text.includes('🚀'));
+});
+
 test('hooks: the person\'s own settings are read whole past the repo limit; a settings file that cannot be used leaves a log line', (t) => {
   const home = fs.mkdtempSync(path.join(dir, 'bighome-'));
   const repo = path.join(home, 'Source', 'repo');

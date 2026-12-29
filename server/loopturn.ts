@@ -12,6 +12,7 @@ import { importRefs, importTarget } from '../kit/lib/claudeimports.mjs';
 import { homeData } from './datahome.ts';
 import { modelfileContext } from './ollamacontext.ts';
 import { readTextHead, REPO_FILE_MAX } from './safefile.ts';
+import { clip } from '../shared/text/clip.ts';
 
 /** A function name chat completions accept (^[a-zA-Z0-9_-]{1,64}$) for an MCP tool, unique per server and tool. */
 export function loopFunctionName(server: string, tool: string): string {
@@ -191,8 +192,11 @@ function withImports(file: string, home: string, depth = 0, seen = new Set<strin
   return [lines.join('\n'), ...after].join('\n\n');
 }
 
-const capped = (file: string, text: string, max: number) =>
-  text.length <= max ? text : `${text.slice(0, max)}\n\n[Dreamshift: cut after ${max} of ${text.length} characters. Read ${file} for the rest when the task needs it.]`;
+const capped = (file: string, text: string, max: number) => {
+  if (text.length <= max) return text;
+  const cut = clip(text, max);
+  return `${cut}\n\n[Dreamshift: cut after ${cut.length} of ${text.length} characters. Read ${file} for the rest when the task needs it.]`;
+};
 
 /**
  * The instructions Claude Code would load for a session in `cwd`: the person's `~/.claude/CLAUDE.md`, then each
