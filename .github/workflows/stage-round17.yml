@@ -1,0 +1,21 @@
+name: stage round17
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round17
+          fetch-depth: 1
+      - name: push branches
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz.b64 -C /tmp/stage
+          git fetch origin refs/heads/fix/suite-load-races
+          git fetch /tmp/stage/bundle.bin 'refs/heads/fix/suite-load-races:refs/remotes/staged/suite-load-races' 'refs/heads/fix/botdir-slug-dash:refs/remotes/staged/botdir-slug-dash'
+          git push origin +refs/remotes/staged/suite-load-races:refs/heads/fix/suite-load-races +refs/remotes/staged/botdir-slug-dash:refs/heads/fix/botdir-slug-dash
