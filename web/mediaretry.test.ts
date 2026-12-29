@@ -14,6 +14,8 @@ test("retrySrc asks the server again with a new address", () => {
   assert.equal(retrySrc(src, 0), src);
   assert.equal(retrySrc(src, 2), `${src}&retry=2`);
   assert.equal(retrySrc("/x.png", 1), "/x.png?retry=1");
+  assert.equal(retrySrc("/x.png#view", 1), "/x.png?retry=1#view");
+  assert.equal(retrySrc("/media?path=%2Fx.png#view", 2), "/media?path=%2Fx.png&retry=2#view");
 });
 
 test("retrySrc keeps local previews as they are", () => {

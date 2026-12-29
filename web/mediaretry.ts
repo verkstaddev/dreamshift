@@ -14,7 +14,10 @@ export function retryDelay(n: number): number | null {
  *  answer. A local preview (blob:, data:) stays as it is. */
 export function retrySrc(src: string, n: number): string {
   if (n <= 0 || /^(blob|data):/.test(src)) return src;
-  return `${src}${src.includes("?") ? "&" : "?"}retry=${n}`;
+  const hash = src.indexOf("#");
+  const path = hash < 0 ? src : src.slice(0, hash);
+  const frag = hash < 0 ? "" : src.slice(hash);
+  return `${path}${path.includes("?") ? "&" : "?"}retry=${n}${frag}`;
 }
 
 /** The src to show for `src` and the `onError` handler for its <img>. A failed load tries again after RETRY_DELAYS, and
