@@ -7,6 +7,7 @@ const CODES = new RegExp(
     '\\x1b[PX^_][^\\x1b]*(?:\\x1b\\\\|(?=\\x1b)|$)', // DCS, SOS, PM and APC strings (sixel, kitty graphics), each up to ST (ESC \\)
     '\\x1b[ -/]+(?:[0-~]|(?=\\x1b)|$)', // character sets (`tput sgr0`'s ESC ( B)
     '\\x1b[=>78]', // keypad modes, cursor save and restore
+    '\\x1bc', // RIS: reset to the initial state (tput reset)
     '\\x1b[@-Z\\\\-_]', // the other two-character codes (after CSI, OSC and the strings, which start the same way)
     '\\x1b(?=\\x1b|$)', // a lone ESC at the end, or before the next code
   ].join('|'),
