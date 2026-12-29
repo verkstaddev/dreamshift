@@ -144,7 +144,7 @@ export const nameOrYou = (id: string | null | undefined) => (id && id === me.per
  */
 export function teammateNote(ev: ChatEvent, task: Pick<Task, 'owner' | 'title'> | undefined, wasOpenAsk = false): string | null {
   if (!me.multiplayer || !task || !isPersonEv(ev)) return null;
-  if (!task.owner || task.owner !== me.person) return null;
+  if (!isMine(task)) return null;
   const by = ev.person;
   if (!by || by === me.person) return null;
   return wasOpenAsk ? tr('{name} answered “{title}”', { name: personName(by), title: task.title }) : tr('{name} replied on “{title}”', { name: personName(by), title: task.title });

@@ -125,6 +125,13 @@ test('a teammate’s reply on my task is announced; my own and replies on other 
   assert.equal(teammateNote(msg('ben', 'system'), task('a', 'ana')), null);
   assert.equal(teammateNote(ev({ kind: 'assistant', text: 'x' }, 'z'), task('a', 'ana')), null);
   assert.equal(teammateNote(msg('ben'), undefined), null);
+  // A task without an owner (from before multiplayer) is the admin's.
+  assert.equal(teammateNote(msg('ben'), task('a')), 'Ben replied on “Task a”');
+  asAna();
+  assert.equal(teammateNote(msg('ana'), task('a')), null);
+  asBen();
+  assert.equal(teammateNote(msg('ben'), task('a')), null);
+  assert.equal(teammateNote(msg('ana'), task('a')), null);
 });
 
 test('person colours: people.json first, else a stable one from the palette', () => {
