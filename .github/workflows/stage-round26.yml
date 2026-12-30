@@ -1,0 +1,20 @@
+name: stage round26
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round26
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 2c4d66da4330460036b0e2e3e0c89bc5c9d35eac
+          cat b00 b01 b02 > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/badge-side-rows:refs/remotes/staged/badge-side-rows' 'refs/heads/fix/undo-done-date:refs/remotes/staged/undo-done-date'
+          git push --force origin refs/remotes/staged/badge-side-rows:refs/heads/fix/badge-side-rows refs/remotes/staged/undo-done-date:refs/heads/fix/undo-done-date
