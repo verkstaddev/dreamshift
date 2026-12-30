@@ -13,9 +13,9 @@ jobs:
         run: |
           mkdir -p /tmp/bundle
           for i in 00 01 02 03; do
-            curl -fsSL "https://raw.githubusercontent.com/verkstaddev/dreamshift/master/.github/workflows/b$i" -o "/tmp/bundle/b$i.b64"
+            curl -fsSL "https://raw.githubusercontent.com/verkstaddev/dreamshift/master/.github/workflows/b$i" -o "/tmp/bundle/b$i"
           done
-          cat /tmp/bundle/b*.b64 | base64 -d > /tmp/bundle/round42.bundle.gz
+          cat /tmp/bundle/b00 /tmp/bundle/b01 /tmp/bundle/b02 /tmp/bundle/b03 > /tmp/bundle/round42.bundle.gz
           gzip -dc /tmp/bundle/round42.bundle.gz > /tmp/bundle/round42.bundle
           git fetch https://github.com/dreamshiftdev/dreamshift.git e3a9fc67e52a4ca4fe67725034308b3b5767df3c
           git bundle verify /tmp/bundle/round42.bundle
