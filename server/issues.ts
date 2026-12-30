@@ -413,6 +413,14 @@ function fieldsOf(f: File, me: string, body: Record<string, unknown>, was?: Issu
   if ('order' in body && Number.isFinite(Number(body.order))) set.order = Number(body.order);
   // The to-do calls: done true/false is status done, or back to what it was before.
   if ('done' in body && !('status' in body)) set.status = body.done === true ? 'done' : 'todo';
+  // Undo brings the old done date back: only with a closed status, and never in the future.
+  if ('doneAt' in body) {
+    if (set.status !== 'done' && set.status !== 'canceled') return { error: 'doneAt needs a closed status.', set };
+    const d = body.doneAt;
+    if (typeof d !== 'number' || !Number.isInteger(d) || d <= 0) return { error: 'doneAt is a timestamp.', set };
+    if (d > Date.now()) return { error: 'doneAt cannot be in the future.', set };
+    set.doneAt = d;
+  }
   return { set };
 }
 
@@ -462,9 +470,9 @@ function apply(f: File, i: Issue, set: Partial<Issue>, by: string) {
   if ('status' in set && set.status && set.status !== i.status) {
     log(i, by, `set the status to ${STATUS_NAME[set.status]}`);
     i.status = set.status;
-    if (set.status === 'done') Object.assign(i, { done: true, doneAt: now });
+    if (set.status === 'done') Object.assign(i, { done: true, doneAt: set.doneAt ?? now });
     else delete i.done, delete i.doneAt;
-  }
+  } else if (set.status === 'done' && set.doneAt !== undefined) i.doneAt = set.doneAt;
   const previousRecipient = remindsWhom(i);
   if ('assignee' in set && (set.assignee ?? null) !== i.assignee) {
     i.assignee = set.assignee ?? null;

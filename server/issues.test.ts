@@ -186,6 +186,20 @@ test('fields: status keeps done in step, bad values are refused, a backlog issue
   assert.deepEqual([again.creator, again.auto, again.agentTask], ['ann', undefined, undefined]);
 });
 
+test('undo of a reopen keeps the old doneAt; doneAt needs a closed status and is never in the future', () => {
+  const i = issues.addIssue(ann, { title: 'Done long ago' });
+  const old = Date.now() - 86_400_000;
+  const done = issues.updateIssue(ann, i.id, { status: 'done', doneAt: old });
+  assert.equal(done.doneAt, old, 'accepted with a closed status');
+  const back = rules.issueBack(done as unknown as Parameters<typeof rules.issueBack>[0], { status: 'todo' });
+  issues.updateIssue(ann, i.id, { status: 'todo' });
+  const restored = issues.updateIssue(ann, i.id, back);
+  assert.deepEqual([restored.status, restored.doneAt], ['done', old], 'undo puts the old done date back');
+  assert.equal(issues.updateIssue(ann, i.id, { status: 'done', doneAt: old - 1000 }).doneAt, old - 1000);
+  assert.throws(() => issues.updateIssue(ann, i.id, { doneAt: old }), /closed status/);
+  assert.throws(() => issues.updateIssue(ann, i.id, { status: 'done', doneAt: Date.now() + 60_000 }), /future/);
+});
+
 test('labels: made when used, renamed and removed everywhere', () => {
   const i = issues.addIssue(ann, { title: 'Label me', labels: ['bug'] });
   assert.ok(issues.listIssues('ann').labels.some((l) => l.name === 'bug'));

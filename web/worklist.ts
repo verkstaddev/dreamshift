@@ -66,6 +66,13 @@ export function applyWork(list: WorkItem[], body: Record<string, unknown>, now =
     if (!s) return { error: 'The status is "backlog", "doing" (in progress) or "done".' };
     status = s;
   }
+  if ('doneAt' in body) {
+    const d = body.doneAt;
+    if (status !== 'done') return { error: 'doneAt needs a done status.' };
+    if (typeof d !== 'number' || !Number.isInteger(d) || d <= 0) return { error: 'doneAt is a timestamp.' };
+    if (d > now) return { error: 'doneAt cannot be in the future.' };
+  }
+  const doneAt = status === 'done' && typeof body.doneAt === 'number' ? body.doneAt : undefined;
   const opt = (k: 'note' | 'from' | 'url', max: number): string | undefined => (body[k] === undefined ? prev?.[k] : str(body[k], max) || undefined);
   const url = opt('url', 500);
   if (url && !/^https?:\/\/\S+$/.test(url)) return { error: 'The url is a web link (https://...).' };
@@ -78,12 +85,24 @@ export function applyWork(list: WorkItem[], body: Record<string, unknown>, now =
     ...(url ? { url } : {}),
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
-    ...(status === 'done' ? { doneAt: prev?.status === 'done' ? (prev.doneAt ?? now) : now } : {}),
+    ...(status === 'done' ? { doneAt: prev?.status === 'done' ? (prev.doneAt ?? now) : (doneAt ?? now) } : {}),
   };
   const open = list.filter((w) => w.status !== 'done' && w.id !== item.id).length + (status === 'done' ? 0 : 1);
   if (open > OPEN_MAX) return { error: `The list has ${OPEN_MAX} open items already: move finished ones to done or remove stale ones first.` };
   const next = prev ? list.map((w) => (w.id === item.id ? item : w)) : [...list, item];
   return { list: trimDone(next), item };
+}
+
+/** Undo of a removed item: its fields, with the old doneAt of a done item (never a new timestamp). */
+export function restoreWork(w: WorkItem) {
+  return {
+    title: w.title,
+    status: w.status,
+    ...(w.status === 'done' && w.doneAt !== undefined ? { doneAt: w.doneAt } : {}),
+    ...(w.note ? { note: w.note } : {}),
+    ...(w.from ? { from: w.from } : {}),
+    ...(w.url ? { url: w.url } : {}),
+  };
 }
 
 /** Keeps the newest DONE_KEEP done items. */

@@ -1449,7 +1449,8 @@ function optimistic(i: Issue, f: IssueFields): Issue {
   if (f.status) {
     n.status = f.status;
     n.done = f.status === "done" || undefined;
-    if (f.status === "done") n.doneAt = Date.now();
+    if (f.status === "done") n.doneAt = f.doneAt ?? Date.now();
+    else delete n.doneAt;
   }
   if (f.priority !== undefined) n.priority = f.priority;
   if (f.labels) n.labels = f.labels;

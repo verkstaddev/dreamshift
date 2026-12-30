@@ -2,7 +2,7 @@
 // the text a wake-up reads, and how a routine's last run is told.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyWork, DONE_KEEP, jobLast, OPEN_MAX, sortWork, trimDone, workText, type WorkItem } from './worklist.ts';
+import { applyWork, DONE_KEEP, jobLast, OPEN_MAX, restoreWork, sortWork, trimDone, workText, type WorkItem } from './worklist.ts';
 
 const ok = (r: ReturnType<typeof applyWork>) => {
   if ('error' in r) throw new Error(r.error);
@@ -48,6 +48,18 @@ test('bad input gets a text the caller can fix', () => {
   assert.match((applyWork(a.list, { id, title: '  ' }) as { error: string }).error, /empty/);
   assert.match((applyWork(a.list, { id, url: 'javascript:alert(1)' }) as { error: string }).error, /web link/);
   assert.match((applyWork(a.list, { remove: true }) as { error: string }).error, /which item/);
+});
+
+test('undo of a removed done item keeps its old doneAt; doneAt needs done and is never in the future', () => {
+  const a = ok(applyWork([], { title: 'Shipped', status: 'done' }, 100));
+  const removed = ok(applyWork(a.list, { id: a.item!.id, remove: true }, 200));
+  const back = ok(applyWork(removed.list, restoreWork(a.item!), 300));
+  assert.deepEqual([back.item!.status, back.item!.doneAt], ['done', 100]);
+  const open = ok(applyWork(back.list, { id: back.item!.id, status: 'backlog' }, 400));
+  const again = ok(applyWork(open.list, { id: back.item!.id, status: 'done', doneAt: 100 }, 500));
+  assert.equal(again.item!.doneAt, 100);
+  assert.match((applyWork([], { title: 'Future', status: 'done', doneAt: 301 }, 300) as { error: string }).error, /future/);
+  assert.match((applyWork([], { title: 'Open', status: 'backlog', doneAt: 100 }, 300) as { error: string }).error, /done/);
 });
 
 test('remove takes the item out', () => {
