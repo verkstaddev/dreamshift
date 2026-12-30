@@ -1,0 +1,21 @@
+name: stage round20
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round20
+          fetch-depth: 1
+      - name: push branches
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz.b64 -C /tmp/stage
+          git fetch https://github.com/dreamshiftdev/dreamshift.git refs/heads/master:refs/remotes/upstream/master
+          git fetch /tmp/stage/bundle.bin 'refs/heads/fix/suite-load-races:refs/remotes/staged/suite-load-races' 'refs/heads/fix/botdir-slug-dash:refs/remotes/staged/botdir-slug-dash' 'refs/heads/fix/carddraft-expiry:refs/remotes/staged/carddraft-expiry' 'refs/heads/fix/todo-j-after-delete:refs/remotes/staged/todo-j-after-delete' 'refs/heads/fix/todo-group-undo-name:refs/remotes/staged/todo-group-undo-name'
+          git push origin +refs/remotes/staged/suite-load-races:refs/heads/fix/suite-load-races +refs/remotes/staged/botdir-slug-dash:refs/heads/fix/botdir-slug-dash +refs/remotes/staged/carddraft-expiry:refs/heads/fix/carddraft-expiry +refs/remotes/staged/todo-j-after-delete:refs/heads/fix/todo-j-after-delete +refs/remotes/staged/todo-group-undo-name:refs/heads/fix/todo-group-undo-name
