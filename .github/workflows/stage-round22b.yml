@@ -14,6 +14,7 @@ jobs:
       - name: fetch refs
         run: |
           set -euo pipefail
+          git fetch --no-tags --depth=2 origin master:refs/remotes/origin/master
           cat b0 b1 b2 b3 b4 > bundle.tar.gz
           rm -rf /tmp/stage && mkdir -p /tmp/stage
           tar xzf bundle.tar.gz -C /tmp/stage
