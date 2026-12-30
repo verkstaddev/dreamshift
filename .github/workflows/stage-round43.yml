@@ -1,0 +1,20 @@
+name: stage-round43
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branch bundle
+        run: |
+          mkdir -p /tmp/bundle
+          curl -fsSL "https://raw.githubusercontent.com/verkstaddev/dreamshift/master/.github/workflows/r43.bundle.gz" -o /tmp/bundle/round43.bundle.gz
+          gzip -dc /tmp/bundle/round43.bundle.gz > /tmp/bundle/round43.bundle
+          git fetch https://github.com/dreamshiftdev/dreamshift.git 91c0d47ef782996573fe24aa0570b6a96ae7a13f
+          git bundle verify /tmp/bundle/round43.bundle
+          git fetch /tmp/bundle/round43.bundle refs/heads/fix/webhook-doc-limits:refs/heads/fix/webhook-doc-limits refs/heads/fix/schedule-end-time:refs/heads/fix/schedule-end-time
+          git push --force origin refs/heads/fix/webhook-doc-limits:refs/heads/fix/webhook-doc-limits refs/heads/fix/schedule-end-time:refs/heads/fix/schedule-end-time
