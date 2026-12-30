@@ -13,7 +13,7 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), 'td-callers-'));
 process.env.TASKDESK_DATA = data;
 const lc = await import('./localcaller.ts');
 const { until } = await import('./testuntil.ts');
-const { ctxOfCaller, checksLocalCaller, withLocalCaller } = await import('./identity.ts');
+const { ctxOfCaller, checksLocalCaller, withLocalCaller, logCallerOnce } = await import('./identity.ts');
 const { LOCAL_AGENT, LOCAL_CTX, byAgent } = await import('./ctx.ts');
 type ProcInfo = import('./localcaller.ts').ProcInfo;
 type Rules = import('./localcaller.ts').Rules;
@@ -85,6 +85,23 @@ test('fails closed: no process, an unreadable one; several holders: the least tr
   assert.equal(ctxOfCaller({ kind: 'self' }), LOCAL_CTX);
   // A loop in a broken table ends.
   assert.equal(lc.classify([90], procs({ pid: 90, ppid: 91 }, { pid: 91, ppid: 90 }), rules()).kind, 'person');
+});
+
+test('the local agent log line appears once per pid and reason, not per request', () => {
+  const lines: string[] = [];
+  const write = (line: string) => void lines.push(line);
+  const wsl = { kind: 'agent' as const, task: null, pid: null, failed: true, why: 'the lookup failed (the connection belongs to root, not to this user (on WSL: its localhost relay from Windows, see docs/windows-wsl.md))' };
+  assert.equal(logCallerOnce(wsl, 10_000, write), true);
+  for (let i = 1; i <= 5; i++) assert.equal(logCallerOnce(wsl, 10_000 + i, write), false);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /\[callers\] a local call from pid \? acts as an agent: the lookup failed/);
+  // A different pid or reason is its own line once.
+  assert.equal(logCallerOnce({ ...wsl, pid: 42 }, 10_006, write), true);
+  assert.equal(logCallerOnce({ ...wsl, why: 'it carries the TASKDESK_TASK of a task', task: 't1' }, 10_007, write), true);
+  assert.equal(lines.length, 3);
+  // After a minute the same caller is logged again.
+  assert.equal(logCallerOnce(wsl, 70_001, write), true);
+  assert.equal(lines.length, 4);
 });
 
 test('an agent caller gets the api tool\'s Ctx, so every "only the person" rule refuses it', () => {

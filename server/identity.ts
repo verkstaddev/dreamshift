@@ -118,14 +118,34 @@ export function checksLocalCaller(req: http.IncomingMessage, env = process.env):
 /** The Ctx of a caller: the person (and this service itself) are LOCAL_CTX, an agent the `api` tool's single-user Ctx. */
 export const ctxOfCaller = (c: Caller): Ctx => (c.kind === 'agent' ? { ...LOCAL_CTX, via: c.task ?? LOCAL_AGENT } : LOCAL_CTX);
 
-const logged = new WeakSet<object>();
+const CALLER_LOG_MS = 60_000;
+const callerLogged = new Map<string, number>();
+/** Writes the `[callers]` line for an agent caller at most once a minute for the same pid and reason: a lookup that keeps
+ *  failing (on WSL: the Windows browser's localhost relay) would otherwise log on every request. `now`/`write`: tests. */
+export function logCallerOnce(c: Caller, now = Date.now(), write: (line: string) => void = (line) => console.log(line)): boolean {
+  if (c.kind !== 'agent') return false;
+  const key = `${c.pid ?? '?'}\0${c.why}`;
+  const last = callerLogged.get(key);
+  if (last !== undefined && now - last < CALLER_LOG_MS) return false;
+  callerLogged.set(key, now);
+  if (callerLogged.size > 500) {
+    for (const [k, at] of callerLogged) if (now - at >= CALLER_LOG_MS) callerLogged.delete(k);
+    while (callerLogged.size > 500) callerLogged.delete(callerLogged.keys().next().value!);
+  }
+  write(`[callers] a local call from pid ${c.pid ?? '?'} acts as an agent${c.task ? ` (task ${c.task})` : ''}: ${c.why}`);
+  return true;
+}
+
+/** Why a local caller judged an agent is refused, with what to do when the lookup failed on WSL. */
+export function personOnlyRefusal(ctx: Ctx, base: string): string {
+  if (ctx.via !== LOCAL_AGENT) return base;
+  return `${base} On WSL the Windows browser comes in through the localhost relay, which belongs to root, so Dreamshift treats this call as an agent. To try it on a throwaway dev instance, start it with TASKDESK_LOCAL_CALLERS=off (docs/windows-wsl.md).`;
+}
+
 /** `ctx` (resolveCtx's answer) made exact for a local caller. */
 export async function withLocalCaller(req: http.IncomingMessage, ctx: Ctx, rules: () => Rules, o: { trustRoot?: boolean } = {}): Promise<Ctx> {
   if (ctx !== LOCAL_CTX || !checksLocalCaller(req)) return ctx;
   const c = await callerOf(req.socket, rules, o);
-  if (c.kind === 'agent' && (c.failed || !logged.has(req.socket))) {
-    logged.add(req.socket);
-    console.log(`[callers] a local call from pid ${c.pid ?? '?'} acts as an agent${c.task ? ` (task ${c.task})` : ''}: ${c.why}`);
-  }
+  if (c.kind === 'agent') logCallerOnce(c);
   return ctxOfCaller(c);
 }

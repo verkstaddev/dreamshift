@@ -15,13 +15,23 @@ process.env.TASKDESK_DATA = path.join(dir, 'data');
 fs.mkdirSync(process.env.TASKDESK_DATA, { recursive: true });
 
 const { callApi } = await import('./tools.ts');
-const { LOCAL_CTX } = await import('./ctx.ts');
+const { LOCAL_CTX, LOCAL_AGENT } = await import('./ctx.ts');
 const { runningTerminals } = await import('./terminal.ts');
 
 test('an agent never reads or answers a sign-in', async () => {
   const agent = { ...LOCAL_CTX, via: 't1' };
   assert.equal((await callApi(agent, 'GET', '/api/providers/codex/login/abc')).status, 403);
   assert.equal((await callApi(agent, 'POST', '/api/providers/codex/login/abc/code', { code: 'x' })).status, 403);
+});
+
+test('a sign-in refused to a local agent says why and how to try it on WSL', async () => {
+  const local = { ...LOCAL_CTX, via: LOCAL_AGENT };
+  const login = await callApi(local, 'POST', '/api/accounts/login', {});
+  assert.equal(login.status, 403);
+  assert.match(String((login.body as { error?: string }).error), /WSL.*localhost relay.*TASKDESK_LOCAL_CALLERS=off/s);
+  const read = await callApi(local, 'GET', '/api/providers/codex/login/abc');
+  assert.equal(read.status, 403);
+  assert.match(String((read.body as { error?: string }).error), /WSL.*localhost relay.*TASKDESK_LOCAL_CALLERS=off/s);
 });
 
 test('a sign-in this route did not start is not found, and a code for it starts nothing', async () => {

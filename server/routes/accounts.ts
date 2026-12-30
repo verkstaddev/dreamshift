@@ -67,7 +67,7 @@ import { autoStart, autoSwitchOf, defaultProvider, invalidateClaudeLogin, provid
 import { asPerson, getSettings, saveSettings } from '../settings.ts';
 import { caps, isServer } from '../mode.ts';
 import { MAC_PLACE, macAgentProblem } from '../macplace.ts';
-import { forwardedHost } from '../identity.ts';
+import { forwardedHost, personOnlyRefusal } from '../identity.ts';
 import { recordSignIn } from '../authevents.ts';
 import { exchangeOpenRouterCode, openRouterLogin, takeOpenRouterLogin } from '../openrouterlogin.ts';
 import { signinReturnOrigin, startLink } from '../signinreturn.ts';
@@ -519,6 +519,7 @@ export function register(router: Router) {
       return json(res, 200, { terminalId: openAccountTerminal(ctx, { cwd: os.homedir(), command: CLAUDE_INSTALL }) });
     }
     if (parts[1] === 'accounts' && parts[2] === 'login' && method === 'POST') {
+      if (byAgent(ctx)) return json(res, 403, { error: personOnlyRefusal(ctx, 'The sign-in is the person’s own.') });
       if (DEMO) return json(res, 400, { error: 'Account sign-in is not available in demo mode.' });
       const body = await readBody(req);
       try {
@@ -660,7 +661,7 @@ export function register(router: Router) {
     // whether Antigravity waits for the code Google shows (providersignin.ts), and that code typed in. Only the person
     // whose sign-in it is, never an agent.
     if (parts[1] === 'providers' && parts[3] === 'login' && (parts.length === 5 || (parts.length === 6 && parts[5] === 'code'))) {
-      if (byAgent(ctx)) return json(res, 403, { error: 'The sign-in is the person’s own.' });
+      if (byAgent(ctx)) return json(res, 403, { error: personOnlyRefusal(ctx, 'The sign-in is the person’s own.') });
       const started = providerLogins.get(parts[4]);
       if (!started || started.provider !== parts[2] || started.person !== (ctx.person ?? null) || !canAttachTerminal(ctx, parts[4])) return json(res, 404, { error: 'No such sign-in.' });
       res.setHeader('cache-control', 'no-store');
@@ -719,7 +720,7 @@ export function register(router: Router) {
     // remote browsers/phones paste the redirected URL and the server forwards it to Codex's local listener.
     if (parts[1] === 'providers' && parts[2] && parts[3] === 'codex-login') {
       if (DEMO) return json(res, 403, { error: 'Not available in demo mode.' });
-      if (byAgent(ctx)) return json(res, 403, { error: 'The sign-in is the person’s own.' });
+      if (byAgent(ctx)) return json(res, 403, { error: personOnlyRefusal(ctx, 'The sign-in is the person’s own.') });
       if (isMultiplayer() && (!byHand(ctx) || !ctx.person)) return json(res, 403, { error: 'Only a signed-in person can sign in to a provider.' });
       const p = listProviders().find((x) => x.id === parts[2]);
       if (!p || p.kind !== 'codex') return json(res, 404, { error: 'No such Codex provider.' });
@@ -902,6 +903,7 @@ export function register(router: Router) {
           return json(res, 200, { terminalId: openAccountTerminal(ctx, { cwd: os.homedir(), command: keyCommand(p.key) }) });
         }
         if (parts[3] === 'login') {
+          if (byAgent(ctx)) return json(res, 403, { error: personOnlyRefusal(ctx, 'The sign-in is the person’s own.') });
           // `method`: one of the provider's loginMethods (the wizard's pick); without one, the first sign-in command.
           const body = await readBody(req);
           const picked = typeof body.method === 'string' ? st.loginMethods.find((m) => m.id === body.method && m.command && m.kind !== 'key') : undefined;
