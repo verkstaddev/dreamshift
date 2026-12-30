@@ -1,0 +1,18 @@
+name: stage-round38
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branches
+        run: |
+          set -euo pipefail
+          cat .github/workflows/b00 .github/workflows/b01 | gunzip > /tmp/round38.bundle
+          git fetch origin 1bb73157a366eed6366d910ecb4a224d5ae330d3
+          git fetch /tmp/round38.bundle fix/badge-side-chat-rows:refs/heads/fix/badge-side-chat-rows fix/devservers-test-ports:refs/heads/fix/devservers-test-ports
+          git push --force origin refs/heads/fix/badge-side-chat-rows refs/heads/fix/devservers-test-ports
