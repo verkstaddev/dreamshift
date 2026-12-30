@@ -1890,7 +1890,7 @@ const personName = (id: string) => getPerson(id)?.name ?? id;
  *  the agent reads it when its transcript is ready. Every message waits for the voice messages sent before it.
  *  `opts.hold`: the chat shows the message at once, the agent reads it after `hold` (a new task's folder or place
  *  choice); every later message waits for it too. The chat's order is always the order things were sent. */
-export async function send(taskId: string, text: string, mode: Mode, by: UserBy = 'person', askId?: string, opts: { person?: string | null; explain?: string; verbatim?: boolean; voice?: VoiceRef; hold?: Promise<unknown>; /** a person's act hands the task new work (a merge): the event moves on like their message */ handover?: boolean; /** only resumes a stopped turn (store.ts user event `resume`) */ resume?: boolean; /** a question on a card (cardqa.ts): the card shows it with its answer */ cardQ?: CardQRef; /** for the agent only, before the text (the chat shows the text alone): an Inbox chat's first message says which conversation it is about */ context?: string; /** who or what sent it, finer than `by` (a scheduled job): the item's origin (shared/items/chatitem.ts) */ origin?: Origin } = {}) {
+export async function send(taskId: string, text: string, mode: Mode, by: UserBy = 'person', askId?: string, opts: { person?: string | null; explain?: string; verbatim?: boolean; voice?: VoiceRef; hold?: Promise<unknown>; /** a person's act hands the task new work (a merge): the event moves on like their message */ handover?: boolean; /** only resumes a stopped turn (store.ts user event `resume`) */ resume?: boolean; /** a question on a card (cardqa.ts): the card shows it with its answer */ cardQ?: CardQRef; /** for the agent only, before the text (the chat shows the text alone): an Inbox chat's first message says which conversation it is about */ context?: string; /** who or what sent it, finer than `by` (a scheduled job): the item's origin (shared/items/chatitem.ts) */ origin?: Origin; /** per-message recovery parts for the turn (resumeAfterRestart), with the new event's id */ parts?: (eventId: string) => Pushed[] } = {}) {
   await untilRewound(taskId);
   let task = getTask(taskId);
   if (!task) return;
@@ -2035,10 +2035,11 @@ function keepStopped(task: Task, ids: string[], text: string, agentText: string,
 
 /** The second half of `send`: the event is in the chat; hand `agentText` to the running session or start a turn.
  *  `opts.unlinked`: the text belongs to no chat row of its own (a voice message transcribed again). */
-async function deliver(task: Task, ev: ChatEvent, text: string, agentText: string, mode: Mode, by: UserBy, askId: string | undefined, from: string | null, opts: { explain?: string; unlinked?: boolean; before?: Pick<Task, 'status' | 'pending'> }) {
+async function deliver(task: Task, ev: ChatEvent, text: string, agentText: string, mode: Mode, by: UserBy, askId: string | undefined, from: string | null, opts: { explain?: string; unlinked?: boolean; before?: Pick<Task, 'status' | 'pending'>; parts?: (eventId: string) => Pushed[] }) {
   const taskId = task.id;
   const incog = !!task.incognito;
   const ids = opts.unlinked ? [] : [ev.id];
+  const parts = opts.parts?.(ev.id);
   // A Stop while this message waits for the ones before it, or while its files are copied, is a Stop after it was sent.
   const stops = stopCount.get(taskId);
   const stopped = () => stopCount.get(taskId) !== stops;
@@ -2142,12 +2143,12 @@ async function deliver(task: Task, ev: ChatEvent, text: string, agentText: strin
           }
           return;
         }
-        return void (await startTurn(runTurn(getTask(taskId) ?? task, incog || command ? text2 : text2 + note, mode, by, askId, false, who, ids)));
+        return void (await startTurn(runTurn(getTask(taskId) ?? task, incog || command ? text2 : text2 + note, mode, by, askId, false, who, ids, false, parts)));
       }
       run.inbox.push(incog || command ? text2 : text2 + note + (by === 'orchestrator' ? '' : stillOpen(taskId)), ids);
       return;
     }
-    await startTurn(runTurn(task, forAgent, mode, by, askId, false, who, ids, opts.explain !== undefined, undefined, undefined, opts.before));
+    await startTurn(runTurn(task, forAgent, mode, by, askId, false, who, ids, opts.explain !== undefined, parts, undefined, opts.before));
   }).finally(release);
 }
 
@@ -2488,7 +2489,7 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
   // An Explain or a question on a card is kept too: a session that fails before it reads it (a busy unit, a crash at
   // the start) leaves it "Queued" for the next turn instead of dropping it (settleTurn's keepUnread).
   if (!command && (!fresh || engineOf(provider) === 'codex')) {
-    const mine = (parts ?? [{ text, evIds: ownIds }]).map((p) => ({ ...p, note: by === 'system' }));
+    const mine = (parts ?? [{ text, evIds: ownIds }]).map((p) => ({ ...p, note: p.note ?? (by === 'system') }));
     mine[mine.length - 1].text += turnText.slice(text.length); // the notes behind the text go with the last message
     run.first = { text: own, evIds, keep: [...taken, ...mine] };
   }
@@ -8761,6 +8762,36 @@ function waitingQueue(taskId: string, msgs: Pushed[], mode: Mode): Task['queue']
   return stillShown(taskId, msgs).map((m) => ({ text: m.text, mode, evIds: m.evIds }));
 }
 
+/**
+ * The recovery turn's messages in order: each message parked in the old turn's queue or snapshot as its own part
+ * (the person's messages keep their event ids; system notes, scheduled prompts and rows without a person event are
+ * Dreamshift's own), then the restart note. The parts reproduce the order for recovery without changing the turn's
+ * text; when the turn fails before reading them, settleTurn keeps only the person's messages, each on its own.
+ */
+function restartParts(t: Task, waiting: Task['queue'], note: string, eventId: string): Pushed[] {
+  const events = new Map(rawEvents(t.id).map((e) => [e.id, e]));
+  const held = new Set((t.unread ?? []).flatMap((u) => u.evIds));
+  const parts: Pushed[] = [];
+  for (const q of waiting) {
+    const ids = q.evIds ?? [];
+    const evs = ids.map((id) => events.get(id));
+    const allUser = ids.length > 0 && evs.every((ev): ev is UserEv => ev?.kind === 'user');
+    if (!allUser) {
+      parts.push({ text: q.text, evIds: ids, note: true });
+      continue;
+    }
+    const texts = evs.map((ev) => ev.text);
+    // Messages combined into one queued prompt (evIds several) become individual parts again when their text still
+    // matches the chat messages, so Cancel/Edit on one leaves the others and each keeps its own note flag.
+    const pieces = ids.length > 1 && q.text === texts.join('\n\n')
+      ? evs.map((ev, i) => ({ text: texts[i], evIds: [ids[i]], note: ev.by !== 'person' }))
+      : [{ text: q.text, evIds: ids, note: !evs.some((ev) => ev.by === 'person') }];
+    for (const piece of pieces) if (!piece.evIds.every((id) => held.has(id))) parts.push(piece);
+  }
+  parts.push({ text: note, evIds: [eventId], note: true });
+  return parts;
+}
+
 /** After a restart: the task's session ended with the old service; a new turn resumes it with a note. */
 function resumeAfterRestart(t: Task, waiting: Task['queue'], asked: boolean) {
   // A computer stops without draining, and a server can crash before it drains (#5971). Recover buffered
@@ -8781,11 +8812,12 @@ function resumeAfterRestart(t: Task, waiting: Task['queue'], asked: boolean) {
   // ends as it would have without the restart, back where the task was and with no orchestrator (settleTurn).
   const question = t.questionTurn ?? null;
   const mode = question?.mode ?? 'continue';
+  const recoveryParts = !t.incognito && !t.freshRun && waiting.length ? (eventId: string) => restartParts(t, waiting, note, eventId) : undefined;
   void stale.then(() => {
     if (question) resumedQuestions.set(t.id, question);
     // Incognito: only the person's own words (or one neutral line) reach the agent.
     if (t.incognito) void send(t.id, queued.length ? queued.join('\n\n') : INCOGNITO_CONTINUE, mode, 'system', undefined, { verbatim: true, resume: true });
-    else void send(t.id, note + whileWorked(t, queued), mode, 'system', undefined, { resume: true });
+    else void send(t.id, note + whileWorked(t, queued), mode, 'system', undefined, { resume: true, parts: recoveryParts });
     // Its open question still waits for the person: keep the task under Needs input while it works.
     if (asked) updateTask(t.id, { status: 'input', pending: 'ask' });
   });
