@@ -459,6 +459,56 @@ test('install-server.sh adds sqlite3 on update only when backups are set up and 
   }
 });
 
+// The settings folder moved from /etc/taskdesk to /etc/dreamshift (docs/dreamshift-paths.md). Snapshots hold one name or
+// the other, so a restore --include under either name asks restic for both; unrelated includes stay as they are. The
+// usage example names the current folder as well, so following it restores the settings from a new snapshot.
+function restoreIncludes(args) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'td-restore-inc-'));
+  try {
+    const bin = path.join(tmp, 'bin');
+    const log = path.join(tmp, 'restic.log');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'id'), '#!/usr/bin/env bash\necho 0\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'restic'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexit 0\n`, { mode: 0o755 });
+    const envFile = path.join(tmp, 'backup.env');
+    fs.writeFileSync(envFile, 'RESTIC_REPOSITORY=/tmp/fake-repo\n');
+    const target = path.join(tmp, 'restore');
+    const res = spawnSync('bash', [SCRIPT, 'restore', 'latest', target, ...args], {
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, TASKDESK_BACKUP_ENV: envFile, TASKDESK_SECRETS_DIR: '/srv/taskdesk/secrets' },
+      encoding: 'utf8',
+    });
+    const line = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').find((l) => l.startsWith('restore ')) ?? '' : '';
+    const usage = spawnSync('bash', [SCRIPT, 'help'], {
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, TASKDESK_BACKUP_ENV: envFile },
+      encoding: 'utf8',
+    });
+    return { status: res.status, out: res.stdout + res.stderr, line, usage: usage.stdout + usage.stderr };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+test('taskdesk-backup: restore includes the settings folder under both its old and new name', () => {
+  const old = restoreIncludes(['--include', '/etc/taskdesk']);
+  assert.equal(old.status, 0, old.out);
+  assert.ok(old.line.includes('--include /etc/taskdesk --include /etc/dreamshift'), old.line);
+
+  const oldAttached = restoreIncludes(['--include=/etc/taskdesk/env']);
+  assert.equal(oldAttached.status, 0, oldAttached.out);
+  assert.ok(oldAttached.line.includes('--include /etc/taskdesk/env --include /etc/dreamshift/env'), oldAttached.line);
+
+  const current = restoreIncludes(['--include', '/etc/dreamshift/secrets']);
+  assert.equal(current.status, 0, current.out);
+  assert.ok(current.line.includes('--include /etc/dreamshift/secrets --include /etc/taskdesk/secrets'), current.line);
+
+  const unrelated = restoreIncludes(['--include', '/srv/taskdesk/data']);
+  assert.equal(unrelated.status, 0, unrelated.out);
+  assert.ok(unrelated.line.includes('--include /srv/taskdesk/data'), unrelated.line);
+  assert.ok(!unrelated.line.includes('/etc/dreamshift'), unrelated.line);
+
+  assert.match(old.usage, /--include \/etc\/dreamshift/, old.usage);
+});
+
 // After the Dreamshift move /etc/taskdesk is a link to /etc/dreamshift (docs/dreamshift-paths.md). restic keeps a path
 // that is a link as only the link (tried with restic 0.16), so the backup would hold no settings at all: a link goes in
 // as the folder it leads to. A path through a link (/srv/taskdesk/data) is a folder for restic and stays as it is.

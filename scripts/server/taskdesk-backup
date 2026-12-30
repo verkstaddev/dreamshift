@@ -9,8 +9,9 @@
 #   taskdesk-backup init        create the repository if there is none
 #   taskdesk-backup snapshots   list the snapshots
 #   taskdesk-backup check       restic check (reads a 5% sample of the data)
-#   taskdesk-backup restore <snapshot|latest> <target-dir> [restic restore options, e.g. --include /etc/taskdesk]
-#                               (to /: each person's files get the ids that person has on this server)
+#   taskdesk-backup restore <snapshot|latest> <target-dir> [restic restore options, e.g. --include /etc/dreamshift]
+#                               (to /: each person's files get the ids that person has on this server; --include under
+#                               /etc/taskdesk or /etc/dreamshift restores from snapshots with either name)
 #   taskdesk-backup restic ...  any restic command with the repository set
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run as root: sudo taskdesk-backup $*" >&2; exit 2; }
@@ -287,7 +288,37 @@ case "$cmd" in
       mv -f "$HS_DUMP/db.sqlite" "$aside"
       trap '[ -f "$HS_DUMP/db.sqlite" ] || mv -f "$aside" "$HS_DUMP/db.sqlite"; rm -f "$aside"' EXIT
     fi
-    restic restore "$snap" --target "$target" "$@"
+    # The settings folder moved from /etc/taskdesk to /etc/dreamshift (docs/dreamshift-paths.md): snapshots hold either
+    # name. A restore --include under one name asks restic for both, so old and new snapshots match; unrelated includes
+    # stay as they are.
+    restore_args=()
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --include)
+          restore_args+=("$1")
+          if [ $# -ge 2 ]; then
+            p="$2"
+            shift
+            restore_args+=("$p")
+            case "$p" in
+              /etc/taskdesk | /etc/taskdesk/*) restore_args+=(--include "/etc/dreamshift${p#/etc/taskdesk}") ;;
+              /etc/dreamshift | /etc/dreamshift/*) restore_args+=(--include "/etc/taskdesk${p#/etc/dreamshift}") ;;
+            esac
+          fi
+          ;;
+        --include=/etc/taskdesk | --include=/etc/taskdesk/*)
+          p="${1#--include=}"
+          restore_args+=(--include "$p" --include "/etc/dreamshift${p#/etc/taskdesk}")
+          ;;
+        --include=/etc/dreamshift | --include=/etc/dreamshift/*)
+          p="${1#--include=}"
+          restore_args+=(--include "$p" --include "/etc/taskdesk${p#/etc/dreamshift}")
+          ;;
+        *) restore_args+=("$1") ;;
+      esac
+      shift
+    done
+    restic restore "$snap" --target "$target" "${restore_args[@]}"
     if [ "$target" = / ]; then
       owners_here
       if [ -f "$HS_DUMP/db.sqlite" ]; then put_back_headscale; fi
