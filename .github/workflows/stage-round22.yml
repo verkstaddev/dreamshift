@@ -14,9 +14,10 @@ jobs:
       - name: fetch refs
         run: |
           set -euo pipefail
-          cat b0 b1 b2 b3 b4 | tr -d '\n' > bundle.b64
-          base64 -d bundle.b64 > bundle.bin
-          git fetch --no-tags ./bundle.bin 'refs/heads/fix/bot-goal-empty-target:refs/remotes/staged/bot-goal-empty-target' 'refs/heads/fix/todo-newgroup-reload:refs/remotes/staged/todo-newgroup-reload' 'refs/heads/fix/timing-tests-under-load:refs/remotes/staged/timing-tests-under-load'
+          cat b0 b1 b2 b3 b4 > bundle.tar.gz
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz -C /tmp/stage
+          git fetch --no-tags /tmp/stage/bundle.bin 'refs/heads/fix/bot-goal-empty-target:refs/remotes/staged/bot-goal-empty-target' 'refs/heads/fix/todo-newgroup-reload:refs/remotes/staged/todo-newgroup-reload' 'refs/heads/fix/timing-tests-under-load:refs/remotes/staged/timing-tests-under-load'
       - name: push branches
         run: |
           set -euo pipefail
