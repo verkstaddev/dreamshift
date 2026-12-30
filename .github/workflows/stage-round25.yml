@@ -1,0 +1,20 @@
+name: stage round25
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round25
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin ae9ed090c3d3b851a1c19c5f3eede472dccfd35f 1b43af98c468cbd1438c40121af9ab505c255cdf
+          cat b0 b1 b2 b3 b4 b5 b6 b7 b8 > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/timing-tests-under-load:refs/remotes/staged/timing-tests-under-load' 'refs/heads/fix/1pux-passkey-warning:refs/remotes/staged/1pux-passkey-warning' 'refs/heads/fix/todo-handoff-open:refs/remotes/staged/todo-handoff-open'
+          git push --force origin refs/remotes/staged/timing-tests-under-load:refs/heads/fix/timing-tests-under-load refs/remotes/staged/1pux-passkey-warning:refs/heads/fix/1pux-passkey-warning refs/remotes/staged/todo-handoff-open:refs/heads/fix/todo-handoff-open
