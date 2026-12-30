@@ -1,0 +1,24 @@
+name: stage round22b
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round22
+          fetch-depth: 1
+      - name: fetch refs
+        run: |
+          set -euo pipefail
+          cat b0 b1 b2 b3 b4 > bundle.tar.gz
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz -C /tmp/stage
+          git fetch --no-tags /tmp/stage/bundle.bin 'refs/heads/fix/bot-goal-empty-target:refs/remotes/staged/bot-goal-empty-target' 'refs/heads/fix/todo-newgroup-reload:refs/remotes/staged/todo-newgroup-reload' 'refs/heads/fix/timing-tests-under-load:refs/remotes/staged/timing-tests-under-load'
+      - name: push branches
+        run: |
+          set -euo pipefail
+          git push origin +refs/remotes/staged/bot-goal-empty-target:refs/heads/fix/bot-goal-empty-target +refs/remotes/staged/todo-newgroup-reload:refs/heads/fix/todo-newgroup-reload +refs/remotes/staged/timing-tests-under-load:refs/heads/fix/timing-tests-under-load
