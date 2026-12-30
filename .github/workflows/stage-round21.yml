@@ -1,0 +1,24 @@
+name: stage round21
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round21
+          fetch-depth: 1
+      - name: fetch refs
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz.b64 -C /tmp/stage
+          git fetch --no-tags https://github.com/dreamshiftdev/dreamshift.git refs/heads/master:refs/remotes/upstream/master
+          git fetch /tmp/stage/bundle.bin 'refs/heads/fix/webhook-revoke-secret:refs/remotes/staged/webhook-revoke-secret' 'refs/heads/fix/key-replace-hide-shown:refs/remotes/staged/key-replace-hide-shown'
+      - name: push branches
+        run: |
+          set -euo pipefail
+          git push origin +refs/remotes/staged/webhook-revoke-secret:refs/heads/fix/webhook-revoke-secret +refs/remotes/staged/key-replace-hide-shown:refs/heads/fix/key-replace-hide-shown
