@@ -1,0 +1,18 @@
+name: stage-round36
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branches
+        run: |
+          set -euo pipefail
+          cat .github/workflows/b00 .github/workflows/b01 | gunzip > /tmp/round36.bundle
+          git fetch origin fb6c77d9dcbc6896adbaf964786398be0745e8ca
+          git fetch /tmp/round36.bundle fix/group-name-undo-field:refs/heads/fix/group-name-undo-field fix/macos-smoke-no-verdict:refs/heads/fix/macos-smoke-no-verdict
+          git push --force origin refs/heads/fix/group-name-undo-field refs/heads/fix/macos-smoke-no-verdict
