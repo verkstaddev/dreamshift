@@ -106,8 +106,16 @@ export async function startService(name: string, multiplayer: boolean, extraEnv:
   let log = '';
   child.stdout?.on('data', (d) => (log += d));
   child.stderr?.on('data', (d) => (log += d));
-  await until('the service listens', () => fs.existsSync(sock) && fs.existsSync(admin) && log.includes(`127.0.0.1:${port}`), 10_000, { poll: 50, detail: () => log }).catch(() => {});
-  assert.ok(fs.existsSync(admin), `service did not start:\n${log}`);
+  try {
+    await until('the service listens', () => {
+      // A service that already failed must not wait out the whole start timeout: its log says what went wrong.
+      assert.ok(child.exitCode === null && child.signalCode === null, `service exited before it listened (${child.exitCode ?? child.signalCode}):\n${log}`);
+      return fs.existsSync(sock) && fs.existsSync(admin) && log.includes(`127.0.0.1:${port}`);
+    }, 10_000, { poll: 50, detail: () => log });
+  } catch (e) {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    throw new Error(`service did not start:\n${log}`, { cause: e });
+  }
   /** Stops the service the way systemd does (SIGTERM) and waits until it exited: everything it still had to write is on disk. */
   const stop = async () => {
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
