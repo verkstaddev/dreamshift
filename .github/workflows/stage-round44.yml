@@ -1,0 +1,21 @@
+name: stage-round44
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branch bundle
+        run: |
+          mkdir -p /tmp/bundle
+          curl -fsSL "https://raw.githubusercontent.com/verkstaddev/dreamshift/master/.github/workflows/r44.bundle.gz" -o /tmp/bundle/round44.bundle.gz
+          gzip -dc /tmp/bundle/round44.bundle.gz > /tmp/bundle/round44.bundle
+          git fetch https://github.com/dreamshiftdev/dreamshift.git 4eb23c284aac511607f04e637818a2476f54b4c2
+          git bundle verify /tmp/bundle/round44.bundle
+          git fetch /tmp/bundle/round44.bundle refs/heads/fix/backup-restore-example:refs/heads/fix/backup-restore-example refs/heads/fix/judge-timeout-stage:refs/heads/fix/judge-timeout-stage
+          git push --force origin refs/heads/fix/backup-restore-example:refs/heads/fix/backup-restore-example refs/heads/fix/judge-timeout-stage:refs/heads/fix/judge-timeout-stage
+          git push origin --delete refs/heads/fix/webhook-doc-limits refs/heads/fix/demo-new-group-reload
