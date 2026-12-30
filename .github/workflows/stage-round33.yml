@@ -15,6 +15,6 @@ jobs:
           git config user.name Auzzy
           git config user.email auzzybuilds@users.noreply.github.com
           git fetch --no-tags --depth=1 origin 1755f00ee7cedc635db08ca91b57bf6b181929f0
-          cat b00 b01 | base64 -d | gunzip > bundle.bin
+          cat b00 b01 | gunzip > bundle.bin
           git fetch --no-tags ./bundle.bin 'refs/heads/fix/github-connect-signin:refs/remotes/staged/github' 'refs/heads/fix/undo-done-date:refs/remotes/staged/undo'
           git push --force origin refs/remotes/staged/github:refs/heads/fix/github-connect-signin refs/remotes/staged/undo:refs/heads/fix/undo-done-date
