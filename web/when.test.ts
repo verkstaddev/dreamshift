@@ -35,6 +35,22 @@ test('as a Chinese or Japanese keyboard types it: full-width digits, signs and t
   assert.deepEqual(suggestWhen('tomorrow ３：３０', NOW), suggestWhen('tomorrow 3:30', NOW));
 });
 
+test('Arabic-Indic and Persian digits read like ASCII digits (#7682)', () => {
+  for (const [typed, ascii] of [
+    ['in ١٥ minutes', 'in 15 minutes'],
+    ['in ۱۵ minutes', 'in 15 minutes'],
+    ['2 days ١٧:٣٠', '2 days 17:30'],
+    ['2 days ۱۷:۳۰', '2 days 17:30'],
+    ['in 1٥ minutes', 'in 15 minutes'],
+  ]) {
+    assert.equal(parseWhen(typed, NOW), parseWhen(ascii, NOW), typed);
+    assert.deepEqual(suggestWhen(typed, NOW), suggestWhen(ascii, NOW), typed);
+  }
+  assert.equal(parseWhen('in ١٥ minutes', NOW), NOW + 15 * 60_000);
+  assert.equal(parseWhen('2 days ٢٥:٠٠', NOW), null);
+  assert.equal(parseWhen('in ۱۵ minutes', NOW), NOW + 15 * 60_000);
+});
+
 test('hours and minutes together, and half hours', () => {
   for (const s of ['1h 30m', 'in 1h30m', '1 hour 30 minutes', '1 hour and 30 minutes', '1 std 30 min', 'an hour and a half', 'in an hour and a half'])
     assert.equal(parseWhen(s, NOW), NOW + 1.5 * H, s);

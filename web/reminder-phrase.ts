@@ -1,6 +1,17 @@
 import { instantOf, wallOf } from './wallclock.ts';
 import { plainInput } from './textin.ts';
 
+/** Every Unicode decimal digit (Arabic-Indic, Persian, Devanagari, ...) as ASCII 0-9. The ten digits of a script are
+ *  in a row from zero to nine. */
+export function asciiDigits(text: string): string {
+  return text.replace(/\p{Nd}/gu, (digit) => {
+    const cp = digit.codePointAt(0)!;
+    let zero = cp;
+    while (zero > 0 && zero > cp - 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--;
+    return String((cp - zero) % 10);
+  });
+}
+
 const DAY = 86_400_000;
 
 const WEEKDAYS: [RegExp, number][] = [
@@ -202,8 +213,9 @@ function hourAfterPart(clock: NonNullable<ReturnType<typeof readClock>>, partHou
 
 /** Recognize the words without consulting today's date, the system clock or a time zone. */
 export function readReminder(text: string): Reminder | null {
-  // "＋２ｈ", "９：３０", "１７．３０" from a Chinese or Japanese keyboard read like their ASCII form (textin.ts).
-  let s = plainInput(text).trim();
+  // "＋２ｈ", "９：３０", "１７．３０" from a Chinese or Japanese keyboard read like their ASCII form (textin.ts),
+  // and Arabic-Indic, Persian and other Unicode digits read like 0-9. Also called directly: every path normalizes here.
+  let s = plainInput(asciiDigits(text)).trim();
   if (!s) return null;
   if (s.startsWith('+')) {
     const plus = s.match(/^\+\s*(\d+(?:\.\d+)?)\s*(m|min|h|d|w)$/i);
