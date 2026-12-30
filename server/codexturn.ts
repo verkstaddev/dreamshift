@@ -433,8 +433,9 @@ async function* run(spawnChild: AppServerSpawn, opts: AppServerTurnOptions, inpu
   };
 
   let last = 0;
-  /** The next message; 'end' once the output ended, 'timeout' after `ms`, 'abort' on a stop before the turn started. */
-  const next = async (ms?: number): Promise<Rpc | 'end' | 'timeout' | 'abort'> => {
+  /** The next message; 'end' once the output ended, 'timeout' after `ms`, 'abort' on a stop before the turn started.
+   *  `ms` may be a function, called again after each wake, so a stop that arrives during the wait starts its grace. */
+  const next = async (ms?: number | (() => number | undefined)): Promise<Rpc | 'end' | 'timeout' | 'abort'> => {
     // The message handed out before this one is handled now (its events went out).
     if (last) state.lines = last;
     for (;;) {
@@ -447,9 +448,10 @@ async function* run(spawnChild: AppServerSpawn, opts: AppServerTurnOptions, inpu
       if (closed) return 'end';
       if (signal?.aborted && !state.started) return 'abort';
       let timer: NodeJS.Timeout | undefined;
+      const wait = typeof ms === 'function' ? ms() : ms;
       const timedOut = await new Promise<boolean>((resolve) => {
         wake = () => resolve(false);
-        if (ms !== undefined) timer = setTimeout(() => resolve(true), ms);
+        if (wait !== undefined) timer = setTimeout(() => resolve(true), wait);
       });
       clearTimeout(timer);
       if (timedOut) return 'timeout';
@@ -463,7 +465,7 @@ async function* run(spawnChild: AppServerSpawn, opts: AppServerTurnOptions, inpu
     lines.close();
     if (!hard) stdin.end();
     if (exit) return;
-    const kill = setTimeout(() => child.kill('SIGTERM'), hard ? 0 : EXIT_GRACE_MS);
+    const kill = setTimeout(() => child.kill(hard ? 'SIGKILL' : 'SIGTERM'), hard ? 0 : EXIT_GRACE_MS);
     const cap = new Promise((r) => setTimeout(r, EXIT_GRACE_MS + 2000));
     await Promise.race([exited, cap]);
     clearTimeout(kill);
@@ -622,7 +624,7 @@ async function* run(spawnChild: AppServerSpawn, opts: AppServerTurnOptions, inpu
       if (signal?.aborted) onAbort();
       let stopAt = 0;
       while (!mapper.ended) {
-        const m = await next(interrupted ? Math.max(1, (stopAt ||= Date.now() + INTERRUPT_GRACE_MS) - Date.now()) : undefined);
+        const m = await next(() => (interrupted ? Math.max(1, (stopAt ||= Date.now() + INTERRUPT_GRACE_MS) - Date.now()) : undefined));
         if (m === 'timeout' || m === 'abort') break; // a stop the app-server did not finish in time
         if (m === 'end') {
           if (interrupted) break;

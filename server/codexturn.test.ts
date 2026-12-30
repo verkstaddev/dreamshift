@@ -178,6 +178,27 @@ test('appServerThread: Stop interrupts the turn and ends the process', async () 
   await until('the app-server ended after the stop', () => gone(f.spawned[0]), 5000);
 });
 
+test('appServerThread: Stop ends a hung app-server after the interrupt grace', async () => {
+  const f = fake('interrupt', { FAKE_HANG: '1' });
+  const ac = new AbortController();
+  const started = Date.now();
+  const running = collect((await appServerThread(f.spawnChild, opts).runStreamed('sleep', { signal: ac.signal })).events, (e) => {
+    if (e.type === 'item.started' && e.item.type === 'command_execution') setTimeout(() => ac.abort(), 50);
+  });
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      f.spawned[0]?.kill('SIGKILL');
+      reject(new Error('Stop did not end the hung turn'));
+    }, 6000);
+  });
+  const { error } = await Promise.race([running, timeout]).finally(() => clearTimeout(timer));
+  assert.match(String((error as Error)?.message), /aborted/);
+  assert.ok(f.sent().some((m) => m.method === 'turn/interrupt'));
+  assert.ok(Date.now() - started < 5000, 'the grace timer ended the turn');
+  await until('the hung app-server ended after the stop', () => gone(f.spawned[0]), 3000);
+});
+
 test('appServerThread: Stop before the turn started sends no turn', async () => {
   const f = fake('plain');
   const ac = new AbortController();

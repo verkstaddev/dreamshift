@@ -5,6 +5,7 @@
 // FAKE_LOG: a file that gets each message the client sent. FAKE_UA: another userAgent. FAKE_HOOKS: 'trust' (the
 // thread lists the session's hooks as trusted when its config trusted them), 'ignore' (never trusted). FAKE_ASK: a
 // request of its own before the turn's messages. FAKE_EXIT: exit with this code right after turn/start's answer.
+// FAKE_HANG: do not answer turn/interrupt or end the turn, as a stuck app-server does.
 // `account/login/start` (a shared sign-in, codextokens.ts) is answered at once and takes no recorded answer;
 // FAKE_LOGIN=refuse refuses it; FAKE_LOGIN=fail takes it, then says `account/login/completed` with success false.
 import fs from 'node:fs';
@@ -24,6 +25,7 @@ jsonLines(process.stdin).on('line', (l) => {
   log(m);
   if (m.id === undefined || m.method === undefined) return; // a notification or an answer to the fake's own request
   if (m.method === 'thread/start' || m.method === 'thread/resume') config = m.params.config ?? {};
+  if (m.method === 'turn/interrupt' && process.env.FAKE_HANG) return;
   if (m.method === 'hooks/list') {
     const state = config.hooks?.state ?? {};
     const hooks = m.params.cwds
