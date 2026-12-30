@@ -1,0 +1,20 @@
+name: stage round28
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round28
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 8cfc99a1798fef9a5232e57d94b72e977eed615f
+          cat b00 b01 b02 > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/card-asked-again:refs/remotes/staged/card-asked-again' 'refs/heads/fix/setup-cua-offline:refs/remotes/staged/setup-cua-offline'
+          git push --force origin refs/remotes/staged/card-asked-again:refs/heads/fix/card-asked-again refs/remotes/staged/setup-cua-offline:refs/heads/fix/setup-cua-offline
