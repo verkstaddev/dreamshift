@@ -9375,7 +9375,7 @@ export async function gated(t: Task, job: WorkflowJob, check = runGate, launch =
   // A chat on another place has its gate run there, in its folder there: the agent wrote and tried it there (#4657).
   check = gateAway(t) ?? check;
   if (isMultiplayer() && !owner) return patchJob();
-  const result = await check(job.gate!, t.cwd, owner, t.id, undefined, job.id);
+  const result = await check(job.gate!, t.cwd, owner, t.id, undefined, job.id, jobZone(t, job));
   const now = getTask(t.id);
   const current = now?.workflow?.jobs.find((j) => j.id === job.id);
   // A pause, the job's end, deletion or a new gate can land while the old gate is still running: its answer no longer
@@ -9420,7 +9420,7 @@ function gateAway(t: Task): typeof runGate | null {
   if (place.id !== t.place) return null;
   const unreachable = (why: string) => ({ code: null, out: '', err: '', timedOut: false, unreachable: `${place.name}: ${why}` });
   if (isRemote(place)) {
-    return async (cmd, cwd, _owner, taskId, timeout, jobId = '') => {
+    return async (cmd, cwd, _owner, taskId, timeout, jobId = '', zone?: string | null) => {
       // A shared server never goes out over SSH (it would as the service, with its keys): runTurn refuses it too.
       if (isMultiplayer()) return unreachable('other places are not available on a shared Dreamshift yet');
       let dir: string;
@@ -9429,14 +9429,14 @@ function gateAway(t: Task): typeof runGate | null {
       } catch (e) {
         return unreachable((e as Error).message);
       }
-      const child = sshGate(place, dir, cmd, { TASKDESK_TASK: taskId, TASKDESK_JOB: jobId });
+      const child = sshGate(place, dir, cmd, { TASKDESK_TASK: taskId, TASKDESK_JOB: jobId, ...(zone ? { TZ: zone } : {}) });
       const r = await gateResult(child, timeout, () => child.kill('SIGKILL'));
       // 255 is ssh's own failure (no connection, a refused key): the gate did not run.
       return r.code === 255 && !r.timedOut ? unreachable(`SSH failed (${clipEnd(r.err.trim(), 200) || 'exit 255'})`) : r;
     };
   }
   if (isMacPlace(place)) {
-    return async (cmd, cwd, _owner, taskId, timeout, jobId = '') => {
+    return async (cmd, cwd, _owner, taskId, timeout, jobId = '', zone?: string | null) => {
       let dir: string;
       try {
         dir = macCwd(person, cwd);
@@ -9444,7 +9444,7 @@ function gateAway(t: Task): typeof runGate | null {
         return unreachable('the computer is offline');
       }
       // The channel passes no TASKDESK_* env (macagent.ts): the script sets them. bash, as here.
-      const vars = `TASKDESK_TASK=${sq(taskId)} TASKDESK_JOB=${sq(jobId)}`;
+      const vars = `TASKDESK_TASK=${sq(taskId)} TASKDESK_JOB=${sq(jobId)}${zone ? ` TZ=${sq(zone)}` : ''}`;
       const proc = spawnOnMac(person, { argv: [], script: `cd ${sq(dir)} 2>/dev/null || cd; ${vars} exec /bin/bash -c ${sq(cmd)}`, cwd: '~', taskId, label: clip(`Gate of a scheduled run: ${cmd}`, 300) });
       // It could not start or the computer went away (offline, the Computer guard not approved): it ends with exit 1
       // and an error, which is no answer of the gate.

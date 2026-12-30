@@ -12,7 +12,7 @@ fs.mkdirSync(process.env.TASKDESK_DATA, { recursive: true });
 
 const { gateDecision, runGate, gateFailure, isFailedEnd, isQuietEnd, workflowEnd, quietNote, doneBackToWorkflows, quietLineToHide } = await import('./schedgate.ts');
 const store = await import('./store.ts');
-const { tick, runJobNow } = await import('./runner.ts');
+const { tick, runJobNow, gated } = await import('./runner.ts');
 const { cleanEnv } = await import('./env.ts');
 const { isServer } = await import('./mode.ts');
 
@@ -55,6 +55,21 @@ test('runGate runs the command in a shell with its exit code and output', async 
   assert.equal((await runGate('sleep 5', dir, null, 't1', 200)).timedOut, true);
   // A folder that is gone: the gate runs in the home folder.
   assert.equal((await runGate('pwd', path.join(dir, 'gone'), null, 't1')).out.trim(), os.homedir());
+});
+
+test('runGate runs with the job time zone as TZ', async () => {
+  const r = await runGate('printf %s "$TZ"', dir, null, 't1', undefined, '', 'America/Los_Angeles');
+  assert.equal(r.out, 'America/Los_Angeles');
+  assert.equal((await runGate('printf %s "$TZ"', dir, null, 't1')).out, '');
+});
+
+test('a scheduled job gives its gate the job time zone', async () => {
+  const t = store.createTask({ prompt: 'x', cwd: dir, model: 'opus', title: 'Zone gate' });
+  const job = { id: 'j', cron: '0 * * * *', prompt: 'check', nextRunAt: Date.now() - 1000, gate: 'exit 1', fresh: true, tz: 'America/Los_Angeles' };
+  store.updateTask(t.id, { status: 'input', pending: null, workflow: { jobs: [job] } });
+  let args: unknown[] = [];
+  await gated(store.getTask(t.id)!, job, async (...a) => ((args = a), { code: 1, out: '', err: '', timedOut: false }), () => {});
+  assert.equal(args[6], 'America/Los_Angeles');
 });
 
 test('runGate gives the gate the PATH of an agent session, with the tools Dreamshift installed', async () => {
