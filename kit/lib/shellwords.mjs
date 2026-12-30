@@ -75,7 +75,15 @@ export function commands(cmd, cwd = process.cwd()) {
     let argv = seg
     while (argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0])) argv = argv.slice(1) // FOO=1 git …
     if (!argv.length) continue
-    if (argv[0] === 'cd' && argv[1] && !/[$`]/.test(argv[1])) dir = path.resolve(dir, home(argv[1]))
+    if (argv[0] === 'cd') {
+      let i = 1
+      while (i < argv.length && argv[i].startsWith('-') && argv[i] !== '-') {
+        if (argv[i] === '--') { i++; break }
+        i++
+      }
+      const target = argv[i]
+      if (target && target !== '-' && !/[$`]/.test(target)) dir = path.resolve(dir, home(target))
+    }
     out.push({ argv, dir })
   }
   return out
@@ -88,8 +96,13 @@ export function gitCall({ argv, dir }) {
   let i = 1
   let at = dir
   while (i < argv.length && argv[i].startsWith('-')) {
-    if (argv[i] === '-C' && argv[i + 1]) at = path.resolve(at, home(argv[++i]))
-    else if (argv[i] === '-c') i++
+    const opt = argv[i]
+    if (opt === '-C' && argv[i + 1]) at = path.resolve(at, home(argv[++i]))
+    else if (opt.startsWith('-C') && opt.length > 2) at = path.resolve(at, home(opt.slice(2)))
+    else if (opt === '-c' && argv[i + 1]) i++
+    else if (opt === '--work-tree' && argv[i + 1]) at = path.resolve(at, home(argv[++i]))
+    else if (opt.startsWith('--work-tree=')) at = path.resolve(at, home(opt.slice('--work-tree='.length)))
+    else if (['--git-dir', '--namespace', '--config-env'].includes(opt) && argv[i + 1]) i++
     i++
   }
   return { sub: argv[i], args: argv.slice(i + 1), dir: at }
