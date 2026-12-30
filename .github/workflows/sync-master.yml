@@ -1,0 +1,21 @@
+name: sync master
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: merge upstream
+        run: |
+          set -euo pipefail
+          git config user.name Verkstad
+          git config user.email verkstaddev@users.noreply.github.com
+          git fetch --no-tags https://github.com/dreamshiftdev/dreamshift.git refs/heads/master:refs/remotes/upstream/master
+          git merge --no-edit refs/remotes/upstream/master
+          git push origin HEAD:master
