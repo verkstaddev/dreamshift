@@ -1,0 +1,20 @@
+name: stage round31
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round31
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 1755f00ee7cedc635db08ca91b57bf6b181929f0
+          cat b00 b01 > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/runjob-now-states:refs/remotes/staged/runjob-now-states' 'refs/heads/fix/replaced-ask-key:refs/remotes/staged/replaced-ask-key'
+          git push --force origin refs/remotes/staged/runjob-now-states:refs/heads/fix/runjob-now-states refs/remotes/staged/replaced-ask-key:refs/heads/fix/replaced-ask-key
