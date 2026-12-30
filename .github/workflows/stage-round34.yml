@@ -1,0 +1,20 @@
+name: stage round34
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round34
+          fetch-depth: 1
+      - name: stage
+        run: |
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch --no-tags --depth=1 origin c3ae6db38a3d151d1d25966d3aaa018a0953007f
+          cat b00 b01 | gunzip > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/privatescan-diff-paths:refs/remotes/staged/privatescan' 'refs/heads/fix/shellwords-cd-git-options:refs/remotes/staged/shellwords'
+          git push --force origin refs/remotes/staged/privatescan:refs/heads/fix/privatescan-diff-paths refs/remotes/staged/shellwords:refs/heads/fix/shellwords-cd-git-options
