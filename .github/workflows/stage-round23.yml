@@ -1,0 +1,22 @@
+name: stage round23
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round23
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin ae9ed090c3d3b851a1c19c5f3eede472dccfd35f
+          cat b0 b1 b2 b3 > bundle.tar.gz
+          rm -rf /tmp/stage && mkdir -p /tmp/stage
+          tar xzf bundle.tar.gz -C /tmp/stage
+          git fetch --no-tags /tmp/stage/bundle.bin 'refs/heads/fix/timing-tests-under-load:refs/remotes/staged/timing-tests-under-load'
+          git push --force origin refs/remotes/staged/timing-tests-under-load:refs/heads/fix/timing-tests-under-load
