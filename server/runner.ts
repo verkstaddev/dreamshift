@@ -9201,9 +9201,13 @@ export function tick() {
   startRepairs(now);
   dropEndedWaits();
   for (const t of listTasks()) {
-    const jobs = t.workflow?.jobs;
+    const stored = t.workflow?.jobs;
     // Archived tasks run too: Archive only puts a done card away; "End this workflow" (unschedule) stops it.
-    if (!jobs?.length) continue;
+    if (!stored?.length) continue;
+    // A job with an end time pauses once it is reached; its history stays, and Resume clears the end time.
+    const ended = stored.some((j) => j.endsAt && !j.paused && now >= j.endsAt);
+    const jobs = ended ? stored.map((j) => (j.endsAt && !j.paused && now >= j.endsAt ? { ...j, paused: now } : j)) : stored;
+    if (ended) updateTask(t.id, { workflow: { jobs } });
     const due = jobs.filter((j) => j.nextRunAt <= now && !j.paused);
     if (!due.length) continue;
     // Busy, or stopped on something only the person can fix (limit, error, stop, a reminder): skip this run, plan the

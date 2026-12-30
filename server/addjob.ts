@@ -46,6 +46,8 @@ export type JobArgs = {
   tz?: unknown;
   /** its first run is now (New task's Repeat): Scheduled shows it as its last run, and the job is the person's (`repeat`) */
   ranNow?: boolean;
+  /** optional end time (ms); null clears an existing end time, undefined keeps it */
+  endsAt?: number | null;
 };
 
 /** The task's job with this cron (any spacing) that is not a Bot's goal check: a schedule with the same time never
@@ -70,12 +72,13 @@ export function addJob(taskId: string, args: JobArgs) {
   const model = args.model?.trim() || undefined;
   const title = clip(args.title?.trim() ?? '', 48) || (old?.prompt === args.prompt ? old?.title : undefined);
   const about = clip(args.about?.replace(/\s+/g, ' ').trim() ?? '', 200) || old?.about;
+  const endsAt = args.endsAt !== undefined ? args.endsAt : old?.endsAt;
   const fresh = args.fresh !== false;
   const connectors = fresh && args.connectors ? args.connectors : null;
   // New task's Repeat is the person's own schedule, also when the same cron changes it later: no forgotten monitor (straycron.ts).
   const repeat = args.ranNow || old?.repeat;
   // The same cron again: the same job (its id names its state file), resumed if it was paused.
-  jobs.push({ id: old?.id ?? randomUUID().slice(0, 8), ...(old?.stateTaskId ? { stateTaskId: old.stateTaskId } : {}), cron, prompt: args.prompt, ...(title ? { title } : {}), ...(about ? { about } : {}), ...(old?.last ? { last: old.last } : {}), nextRunAt: next, ...(own ? { tz: own } : {}), ...(args.ranNow ? { lastRunAt: Date.now() } : {}), ...(repeat ? { repeat: true } : {}), ...(gate ? { gate } : {}), ...(fresh ? { fresh: true } : {}), ...(model ? { model } : {}), ...(connectors ? { connectors } : {}) });
+  jobs.push({ id: old?.id ?? randomUUID().slice(0, 8), ...(old?.stateTaskId ? { stateTaskId: old.stateTaskId } : {}), cron, prompt: args.prompt, ...(title ? { title } : {}), ...(about ? { about } : {}), ...(old?.last ? { last: old.last } : {}), nextRunAt: next, ...(own ? { tz: own } : {}), ...(endsAt ? { endsAt } : {}), ...(args.ranNow ? { lastRunAt: Date.now() } : {}), ...(repeat ? { repeat: true } : {}), ...(gate ? { gate } : {}), ...(fresh ? { fresh: true } : {}), ...(model ? { model } : {}), ...(connectors ? { connectors } : {}) });
   updateTask(taskId, { workflow: { jobs } });
   if (!title) void nameJobs(taskId).catch(() => {});
   const extras = [gate && 'with a gate', fresh && 'fresh sessions', connectors && (connectors.length ? `connectors: ${connectors.join(', ')}` : 'no connectors'), model].filter(Boolean).join(', ');

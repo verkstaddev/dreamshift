@@ -759,6 +759,7 @@ function dreamshiftToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef
         model: z.string().optional().describe('Optional model for the runs: "sonnet" (or "haiku") for simple triage runs on the quick model of whatever provider the chat uses (Claude, Codex, Gemini, …); a model id of the chat\'s own provider also works.'),
         title: z.string().optional().describe('A short name for the job, 2-5 words, e.g. "Slack watch" or "Weekly report". The app shows it in the schedule.'),
         about: z.string().optional().describe('One plain sentence for the person: what each run checks or does and when it speaks up, e.g. "Checks Sentry for new errors and opens a fix PR for each new one". Shown on a Bot\'s work list.'),
+        endsAt: z.string().optional().describe(`Optional end time as an ISO 8601 date-time, e.g. "2027-01-01T00:00:00Z", in the future. Once reached, the server pauses the job; Resume clears it. Omitted keeps an existing ending; an empty string removes it.`),
       },
       async (args) => {
         // Calling it again with the same cron updates that job: fields not given keep their current values.
@@ -772,7 +773,18 @@ function dreamshiftToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef
         // A job that ran in the task's own session has no list: made fresh, it starts with none, like a new job. A fresh
         // job without a list (New task's Repeat, jobs from before) keeps every connector.
         const connectors = args.connectors !== undefined ? (jobConnectors(args.connectors) ?? []) : old?.fresh ? old.connectors : [];
-        const { next, connectors: saved, task: t, tz } = addJob(taskId, { cron: c.cron, prompt: args.prompt, gate, fresh, connectors: fresh ? connectors : null, model: args.model ?? old?.model, title: args.title, about: args.about });
+        let endsAt: number | null | undefined = old?.endsAt;
+        if (args.endsAt !== undefined) {
+          const raw = args.endsAt.trim();
+          if (!raw) endsAt = null;
+          else {
+            const at = Date.parse(raw);
+            if (!Number.isFinite(at)) return text(`Invalid endsAt: use an ISO 8601 date-time, e.g. "2027-01-01T00:00:00Z".`, true);
+            if (at <= Date.now()) return text('Not scheduled: endsAt is in the past.', true);
+            endsAt = at;
+          }
+        }
+        const { next, connectors: saved, task: t, tz } = addJob(taskId, { cron: c.cron, prompt: args.prompt, gate, fresh, connectors: fresh ? connectors : null, model: args.model ?? old?.model, title: args.title, about: args.about, endsAt });
         return text(`Scheduled. Next run: ${new Date(next).toISOString()}${tz ? ` (${timeLabel(next, tz)} in ${tz})` : ' (the server\'s time zone: the person\'s is not known yet)'}.${fresh ? ` Fresh runs with ${!saved ? 'every connector of the task' : saved.length ? `the connectors ${saved.join(', ')}` : 'no connectors'} (plus Dreamshift's tools).` : ''} ${t?.bot ? ' The Bot waits in the Bots list between runs.' : ' The chat waits in the Scheduled list between runs.'}`);
       },
     ),
