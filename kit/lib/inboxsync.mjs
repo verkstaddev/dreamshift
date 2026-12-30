@@ -347,9 +347,10 @@ function bodyPart(p, type, skip) {
   return null
 }
 
+const isAttachment = (p) => Boolean(p.filename) || /^\s*attachment\b/i.test(header(p, 'Content-Disposition'))
+
 /** The readable body of a Gmail message payload: text/plain first, else text/html as text. */
 export function bodyOf(payload) {
-  const isAttachment = (p) => Boolean(p.filename) || /^\s*attachment\b/i.test(header(p, 'Content-Disposition'))
   const plain = bodyPart(payload, 'text/plain', isAttachment)
   if (plain && tidyText(plain)) return tidyText(plain)
   const html = bodyPart(payload, 'text/html', isAttachment)
@@ -1223,11 +1224,11 @@ async function sendGmail(s, c, { fetcher, dir }) {
     let total = 0
     for (const [i, f] of mailParts(m?.payload).files.entries()) {
       if (keep && !keep.has(i)) continue
-      if (!f.id || total + f.size > MAX_FORWARD) {
+      if ((!f.id && f.data === undefined) || total + f.size > MAX_FORWARD) {
         skipped.push(f.name)
         continue
       }
-      const att = await get(`/messages/${encodeURIComponent(m.id)}/attachments/${encodeURIComponent(f.id)}`)
+      const att = f.id ? await get(`/messages/${encodeURIComponent(m.id)}/attachments/${encodeURIComponent(f.id)}`) : f
       total += f.size
       files.push({ name: f.name, mime: f.mime, data: att.data })
     }
@@ -1482,6 +1483,10 @@ export function mailParts(payload) {
     const inline = cid && type.startsWith('image/') && !disp.startsWith('attachment')
     if (inline || p.filename) {
       const f = { name: p.filename || '', size: p.body?.size ?? 0, mime: type, id: p.body?.attachmentId }
+      if (!f.id && typeof p.body?.data === 'string') {
+        f.data = p.body.data
+        f.size = Math.max(f.size, Buffer.byteLength(f.data, 'base64url'))
+      }
       if (inline) out.inline.push({ ...f, cid })
       else out.files.push(f)
     }
@@ -1490,12 +1495,12 @@ export function mailParts(payload) {
     for (const c of p.parts ?? []) walk(c)
   }
   walk(payload)
-  out.html = bodyPart(payload, 'text/html', (p) => Boolean(p.filename))
+  out.html = bodyPart(payload, 'text/html', isAttachment)
   // An attached photo can have a Content-ID too: a named image that the HTML does not show is an attachment.
   const attached = f => f.name && splitCid(out.html ?? '', `cid:${f.cid}`).length === 1
   for (const { cid: _, ...f } of out.inline.filter(attached)) out.files.push(f)
   out.inline = out.inline.filter(f => !attached(f))
-  out.text = bodyPart(payload, 'text/plain', (p) => Boolean(p.filename))
+  out.text = bodyPart(payload, 'text/plain', isAttachment)
   return out
 }
 
