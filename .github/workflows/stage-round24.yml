@@ -1,0 +1,20 @@
+name: stage round24
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round24
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin ae9ed090c3d3b851a1c19c5f3eede472dccfd35f
+          cat b0 b1 b2 b3 b4 b5 > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/todo-notes-draft:refs/remotes/staged/todo-notes-draft' 'refs/heads/fix/retro-open-blockers:refs/remotes/staged/retro-open-blockers'
+          git push --force origin refs/remotes/staged/todo-notes-draft:refs/heads/fix/todo-notes-draft refs/remotes/staged/retro-open-blockers:refs/heads/fix/retro-open-blockers
