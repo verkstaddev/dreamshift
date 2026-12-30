@@ -1,0 +1,20 @@
+name: stage round35
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round35
+          fetch-depth: 1
+      - name: stage
+        run: |
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch --no-tags --depth=1 origin 4f9f75429c772a5515522925c57fb19f223f0359
+          cat b00 b01 | gunzip > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/demo-new-group-reload:refs/remotes/staged/newgroup' 'refs/heads/fix/snippet-subject-fields:refs/remotes/staged/snippets'
+          git push --force origin refs/remotes/staged/newgroup:refs/heads/fix/demo-new-group-reload refs/remotes/staged/snippets:refs/heads/fix/snippet-subject-fields
