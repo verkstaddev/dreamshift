@@ -1,0 +1,20 @@
+name: stage round29
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging/round29
+          fetch-depth: 1
+      - name: fetch and push
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 295cd55f1405bb9174422d90159d46cf3956907b
+          cat b00 b01 > bundle.bin
+          git fetch --no-tags ./bundle.bin 'refs/heads/fix/codex-stop-hang:refs/remotes/staged/codex-stop-hang' 'refs/heads/fix/scheduled-reminder-edit:refs/remotes/staged/scheduled-reminder-edit'
+          git push --force origin refs/remotes/staged/codex-stop-hang:refs/heads/fix/codex-stop-hang refs/remotes/staged/scheduled-reminder-edit:refs/heads/fix/scheduled-reminder-edit
