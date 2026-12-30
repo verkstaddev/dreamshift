@@ -6425,7 +6425,12 @@ async function settleTurn(taskId: string, run: Run) {
   // scheduled run's prompt); else the next turn writes its own.
   // At a limit the queued follow-ups never ran either; the turn's own message stays in the session then. A fresh
   // scheduled run's own message is not the task's: its own retry sends it again (below), never the task.
-  if ((outcome.error || outcome.limit) && !outcome.aborted) keepUnread(taskId, [...(outcome.error ? firstUnread(run, !unreadTurn(outcome)) : []), ...run.inbox.left(run.firstUuid ?? undefined)]);
+  if ((outcome.error || outcome.limit) && !outcome.aborted) {
+    // Follow-ups the own loop took between tool calls but the model did not answer: out of the session, back in Queued.
+    const loopTaken = run.loopTaken?.splice(0) ?? [];
+    if (run.loopMessage?.file) for (const p of [...loopTaken].reverse()) takeBackMessage(run.loopMessage.file, p.text);
+    keepUnread(taskId, [...(outcome.error ? firstUnread(run, !unreadTurn(outcome)) : []), ...loopTaken, ...run.inbox.left(run.firstUuid ?? undefined)]);
+  }
   // What waits is in Task.unread now: what is left of Task.unsent (a note the next turn writes again) goes.
   if ((outcome.error || outcome.limit) && !outcome.aborted && getTask(taskId)?.unsent) updateTask(taskId, { unsent: null });
   // A rewind point the CLI could not go on from (not in the session any more): the next turn goes on from the end.

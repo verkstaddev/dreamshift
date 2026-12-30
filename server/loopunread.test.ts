@@ -225,6 +225,41 @@ test('a /compact that gets no summary back says so in the chat', async () => {
   assert.ok(store.getEvents(id).some((e) => e.kind === 'error' && e.text === 'Loop could not compact this conversation.'));
 });
 
+test('follow-ups taken between steps stay Queued and cancellable when the next model call fails', async () => {
+  status = 200;
+  fine = 1; // one tool step, then the next model call fails
+  why = 'no';
+  const { id } = store.createTask({ prompt: 'hold the first call', cwd: dir, model: 'mock', provider: p.id });
+  const settled = () => until('the turn ends', () => !isRunning(id) && store.getTask(id)?.status === 'input');
+  let release = () => {};
+  hold = new Promise((r) => (release = r));
+  const before = asked;
+  const turn = send(id, 'hold the first call', 'wait', 'person');
+  await until('the model works on it', () => asked > before && isRunning(id));
+  await send(id, 'follow one', 'wait', 'person');
+  await send(id, 'follow two', 'wait', 'person');
+  status = 400;
+  hold = null;
+  release();
+  await turn;
+  await settled();
+  const row = (text: string) => store.getEvents(id).find((e) => e.kind === 'user' && e.text === text) as { id: string; queued?: boolean };
+  assert.deepEqual([row('follow one').queued, row('follow two').queued], [true, true]);
+  assert.deepEqual(store.getTask(id)!.unread?.map((m) => m.text), ['follow one', 'follow two']);
+  const file = path.join(process.env.TASKDESK_DATA!, 'loop', `${store.getTask(id)!.sessionId}.json`);
+  const saved = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  assert.doesNotMatch(saved, /follow one|follow two/);
+  await cancelQueued(id, row('follow one').id);
+  status = 200;
+  read = '';
+  await send(id, 'what now', 'wait', 'person');
+  await settled();
+  assert.deepEqual([times('follow one'), times('follow two'), times('what now')], [0, 1, 1]);
+  assert.ok(read.indexOf('follow two') < read.indexOf('what now'), 'the remaining follow-up goes first');
+  assert.equal(row('follow one'), undefined, 'the deleted follow-up stays gone');
+  assert.equal(row('follow two').queued, false);
+});
+
 // The loop has the message once it saved it in its session, before it asks the model (engineGot): a crash before that
 // hands it to the next turn (Task.unsent, notRead), one after does not.
 test('a crash before the loop saved the message hands it over; once saved, never', async () => {
