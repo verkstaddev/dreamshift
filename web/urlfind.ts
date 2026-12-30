@@ -3,7 +3,8 @@
 // URL_RE, the Outputs list in Artifacts.tsx), invite links (joinpaste.ts), Slack
 // replies (slackview.ts), the messenger channels (server/channels.ts asideUrls), a card's links (server/asks.ts), a
 // webhook's links (server/store.ts linksIn), Microsoft's sign-in page (server/msdevice.ts) and a card's link row
-// (cardparts.ts linkLine). Outside ASCII the rule is one: punctuation and invisible format marks end an address,
+// (cardparts.ts linkLine), and a remote address in a mail's CSS url() (cssUrlRule below). Outside ASCII the rule
+// is one: punctuation and invisible format marks end an address,
 // letters do not (urlChar). Its last ASCII signs are one rule too (urlEnd). Each finder keeps only the signs it never
 // takes into an address at all (quotes in the terminal, brackets of a Markdown link). The iPhone and Android ports
 // (UrlFind.swift, UrlFind.kt) run the same cases, web/urlfind.cases.json.
@@ -35,4 +36,15 @@ export function urlEnd(url: string, md = false): string {
     else if ((last === ')' || last === ']') && url.split(open(last)).length < url.split(last).length) url = url.slice(0, -1);
     else return url;
   }
+}
+
+/** The one rule for a remote (http(s) or //) address in a CSS url(), shared by the server collecting a mail's image
+ *  addresses (server/mailimg.ts imageLinks) and the page swapping them for the proxied ones (web/mailview.ts
+ *  proxyCss), so the two always agree on what an address is. A quoted address may hold spaces and parentheses
+ *  (`url("https://cdn.example.com/my bg.png")`); an unquoted one may hold neither, only balanced parentheses. In a
+ *  mail's HTML the quotes may still be entities (`&quot;`, `&#34;`, `&apos;`, `&#39;`); in the page's CSS they are
+ *  plain. The address is group 1, 2 or 3 (double-quoted, single-quoted, bare). A fresh regex per call: a global
+ *  one carries its lastIndex between uses. */
+export function cssUrlRule(): RegExp {
+  return /url\(\s*(?:(?:"|&quot;|&#34;)\s*((?:https?:)?\/\/[^"\n]*?)\s*(?:"|&quot;|&#34;)|(?:'|&apos;|&#39;)\s*((?:https?:)?\/\/[^'\n]*?)\s*(?:'|&apos;|&#39;)|((?:https?:)?\/\/(?:[^()"'\s]|\([^()"'\s]*\))+?))\s*\)/gi;
 }

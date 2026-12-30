@@ -3,7 +3,7 @@
 import { escUsed } from "./typing.ts";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { api, type AllFiles, type Changes, type FileHit, type FileList, type FileText } from "./api.ts";
-import { FILE_REFRESH_MS, NO_FILES, closeFile, dirsToRefresh, filterPaths, foldersTo, groupHits, openFile, readOpen, readQuery, shouldRefreshFile, takeFileLine, type FileLineTarget, type OpenFiles } from "./filetree.ts";
+import { FILE_REFRESH_MS, NO_FILES, closeFile, dirsToRefresh, filterPaths, foldersTo, groupHits, openFile, readOpen, readQuery, shouldRefreshFile, takeFileLine, takesDiskCopy, type FileLineTarget, type OpenFiles } from "./filetree.ts";
 import { Input } from "./components/ui/input.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { I } from "./icons.tsx";
@@ -595,8 +595,9 @@ export function FileView({ taskId, folder, path, line, onTakeLine, onFolder }: {
   // The file's time on disk when it was read or last saved: a save is refused when the agent changed it since.
   const base = useRef(0);
   useEffect(() => {
-    if (file?.text == null || pending.current !== null || saveRef.current === "saving" || saveRef.current === "error") return;
-    if (file.text === textRef.current && file.mtime === base.current) return;
+    if (file?.text == null) return;
+    const same = file.text === textRef.current && file.mtime === base.current;
+    if (!takesDiskCopy(pending.current !== null, saveRef.current, same)) return;
     base.current = file.mtime;
     setText(file.text);
     setSave("idle");

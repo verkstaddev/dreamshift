@@ -718,24 +718,26 @@ private fun IssueEditor(
         newTag = false
     }
 
+    fun editFields() = buildMap<String, Any?> {
+        put("title", text.trim())
+        put("notes", notes)
+        put("status", status)
+        put("priority", priority)
+        put("assignee", assignee)
+        put("group", group)
+        put("labels", labels.toList().sorted())
+        put("due", due)
+        put("remind", TodoRules.remindBody(due, remind))
+    }
+    // A refresh can change the issue while this draft is open. Restore its starting values with the draft.
+    val opened = rememberSaveable(issue?.id) { editFields() }
+
     fun save() {
         if (issue == null) {
             onSave(IssueRules.newIssueBody(text, notes, status, priority, assignee, group, labels.toList().sorted(), due, TodoRules.remindBody(due, remind)))
             return
         }
-        val fields = buildMap<String, Any?> {
-            put("title", text.trim())
-            put("notes", notes)
-            put("status", status)
-            put("priority", priority)
-            put("assignee", assignee)
-            put("group", group)
-            put("labels", labels.toList().sorted())
-            put("due", due)
-            put("remind", TodoRules.remindBody(due, remind))
-        }
-        val previous = IssueRules.previousFields(issue, fields.keys)
-        onSave(fields.filter { (key, value) -> previous[key] != value })
+        onSave(IssueRules.changedFields(opened, issue, editFields()))
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

@@ -334,10 +334,19 @@ test('CSV: dates with dashes read like the ones with slashes, in either order', 
   assert.deepEqual(previewCsv(csv, 'dates.csv').sample.map((i) => i.due), ['2026-12-16', '2027-01-05']);
 });
 
+test('CSV: a date as Excel shows it (16-Dec-26) reads like Jira\'s 16/Dec/26', () => {
+  assert.equal(csvDate('16-Dec-26'), '2026-12-16');
+});
+
 test('CSV: a day without a year names no date', () => {
   assert.deepEqual(['Dec 16', '16 Dec', 'December 16', 'Dec 16 10:00'].map((d) => csvDate(d)), Array(4).fill(null));
   assert.equal(csvDate('Dec 16, 2026'), '2026-12-16', 'a written year stays');
   assert.equal(csvDate('Dec 2026'), '2026-12-01', 'a month and a year keep their year');
+});
+
+test('CSV import: a Notion date range is due on its first day', () => {
+  const csv = 'Name,Due date\nWords,"December 16, 2026 → December 18, 2026"\nISO,2026-12-16 → 2026-12-18\nTimes,"December 16, 2026 9:00 AM (GMT+5:30) → December 18, 2026 10:00 AM (GMT+5:30)"\n';
+  assert.deepEqual(previewCsv(csv, 'Notion.csv').sample.map((i) => i.due), ['2026-12-16', '2026-12-16', '2026-12-16']);
 });
 
 test('CSV import: unchecked completion flags keep existing to-dos open', () => {
@@ -370,6 +379,16 @@ test('CSV import: closed rows are not added, the same file again adds nothing, a
   assert.equal(r.updated, 1);
   assert.equal(issues.listIssues(null).issues.find((i) => i.text === 'Test it')!.status, 'done');
   assert.throws(() => importCsv(null, 'a,b\n1,2\n', 'x.csv'), /title column/);
+});
+
+test('CSV import: each to-do has a place of its own, so one dragged between two others stays there (Ordering: Manual)', () => {
+  importCsv(null, 'Title\nFlights\nHotel\nPacking\n', 'Trip.csv');
+  const trip = () => issues.listIssues(null).issues.filter((i) => ['Flights', 'Hotel', 'Packing'].includes(i.text)).sort((a, b) => a.order! - b.order!);
+  const [flights, hotel, packing] = trip();
+  assert.deepEqual([flights!.text, hotel!.text, packing!.text], ['Flights', 'Hotel', 'Packing']);
+  // The board saves the middle of the two neighbours (drop in web/Issues.tsx).
+  issues.updateIssue({ person: null }, packing!.id, { order: (flights!.order! + hotel!.order!) / 2 });
+  assert.deepEqual(trip().map((i) => i.text), ['Flights', 'Packing', 'Hotel']);
 });
 
 test('CSV import: id-less rows with the same title all import, the same file again adds nothing', () => {

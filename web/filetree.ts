@@ -151,6 +151,12 @@ export function shouldRefreshFile(visible: boolean, hasPending: boolean, save: "
   return visible && !hasPending && save !== "saving" && save !== "error";
 }
 
+/** Whether the editor takes the file just read from disk: never over an unsaved edit or a running save. A refused save
+ *  with no edit waiting is Reload from disk, which dropped the edit: the file comes in and the error goes. */
+export function takesDiskCopy(hasPending: boolean, save: "idle" | "saving" | "saved" | "error", same: boolean): boolean {
+  return !hasPending && save !== "saving" && (save === "error" || !same);
+}
+
 /** Root plus each unique unfolded folder path to refresh in place. */
 export function dirsToRefresh(expanded: Iterable<string>): string[] {
   return ["", ...new Set([...expanded].filter(Boolean))];

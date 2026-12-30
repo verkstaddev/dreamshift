@@ -268,6 +268,14 @@ class IssueRulesTest {
         assertNull(IssueRules.newIssueBody("Fix it", "", "progress", 0, "agent", null, emptyList())["assignee"])
     }
 
+    @Test fun savingAfterARefreshOnlySendsLocalChanges() {
+        val opened = mapOf("title" to "Meeting", "notes" to "Initial agenda", "status" to "todo")
+        val refreshed = i("1", text = "Meeting", notes = "Updated from desktop", status = "done")
+        assertTrue(IssueRules.changedFields(opened, refreshed, opened).isEmpty())
+        val renamed = opened + ("title" to "Renamed")
+        assertEquals(mapOf("title" to "Renamed"), IssueRules.changedFields(opened, refreshed, renamed))
+    }
+
     @Test fun names() {
         assertEquals("Doing", IssueRules.name("progress"))
         assertEquals("Urgent", IssueRules.priorityName(1))

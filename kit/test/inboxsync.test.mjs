@@ -1545,6 +1545,15 @@ test('searchMail: a query cut at 500 units keeps emojis whole instead of throwin
   assert.equal(r.ok, true)
 })
 
+test('HTML mail keeps amounts apart when a table cell ends at the next cell', () => {
+  for (const end of ['', '</td >', '</td>']) {
+    const html = `<table><tr><td>$120${end}<td class="term">30 days left</td></tr></table>`
+    const payload = { mimeType: 'text/html', body: { data: enc(html) } }
+    assert.equal(s.bodyOf(payload), '$120 30 days left')
+    assert.ok(s.forwardBlock({ payload }).endsWith('\n\n$120 30 days left'))
+  }
+})
+
 test('HTML mail keeps table headers separate from adjacent values in text and forwards', () => {
   const html = '<table><tr><th>Order</th><th>Total</th></tr><tr><th scope="row">123</th><td>45</td></tr></table>'
   const payload = { mimeType: 'text/html', body: { data: enc(html) } }
@@ -1654,6 +1663,14 @@ test('threadReplies: a long thread gives its first message and the newest replie
   }
   const got = await s.threadReplies(fetcher, 'xoxp-1', 'C1', root.ts, 50)
   assert.deepEqual([got.length, got[0].text, got[1].text, got.at(-1).text], [50, 'root', 'reply 402', 'reply 450'])
+})
+
+test('HTML mail keeps a target when the label shows a different address ending in it', () => {
+  const html = '<a href="https://example.com/invoice">billing.example.com/invoice</a>, <a href="mailto:team@example.com">sales-team@example.com</a>, <a href="https://example.com">https://www.example.com</a>'
+  const payload = { mimeType: 'text/html', body: { data: enc(html) } }
+  const text = 'billing.example.com/invoice (https://example.com/invoice), sales-team@example.com (team@example.com), https://www.example.com'
+  assert.equal(s.bodyOf(payload), text)
+  assert.ok(s.forwardBlock({ payload }).endsWith('\n\n' + text))
 })
 
 test('HTML mail keeps web and mail link targets in its text, for forwards and agents alike (#7962)', () => {

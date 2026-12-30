@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.media.MediaPlayer
 import android.util.LruCache
 import android.widget.MediaController
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -305,6 +307,7 @@ private fun VideoPage(path: String) {
 @Composable
 fun VoicePlay(id: String, seconds: Double?) {
     val p = LocalPalette.current
+    val context = LocalContext.current
     val loader = LocalMedia.current
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -321,8 +324,18 @@ fun VoicePlay(id: String, seconds: Double?) {
                 scope.launch {
                     val f = loader.file("voice", id)
                     loading = false
-                    if (f != null) player = MediaPlayer().apply {
-                        setDataSource(f.path); prepare(); setOnCompletionListener { playing = false; seekTo(0) }; start()
+                    if (f == null) return@launch
+                    val loadedPlayer = MediaPlayer()
+                    try {
+                        loadedPlayer.setDataSource(f.path)
+                        loadedPlayer.prepare()
+                    } catch (e: Exception) {
+                        loadedPlayer.release()
+                        Toast.makeText(context, tr("Could not load this sound."), Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    player = loadedPlayer.apply {
+                        setOnCompletionListener { playing = false; seekTo(0) }; start()
                     }.also { playing = true }
                 }
             }

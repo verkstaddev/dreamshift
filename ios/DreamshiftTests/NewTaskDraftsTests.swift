@@ -14,6 +14,22 @@ final class NewTaskDraftsTests: XCTestCase {
         XCTAssertTrue(list.isEmpty)
     }
 
+    /// New chat opens only its own project: shared cases with web and Android.
+    func testDraftOpenCases() throws {
+        struct Draft: Decodable { var id: String; var text: String; var project: String? }
+        struct Case: Decodable { var name: String; var project: String?; var drafts: [Draft]; var take: String?; var waiting: [String] }
+        struct File: Decodable { var cases: [Case] }
+        let url = try XCTUnwrap(Bundle(for: NewTaskDraftsTests.self).url(forResource: "draftopen.cases", withExtension: "json"))
+        let f = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
+        for c in f.cases {
+            let all = c.drafts.map { WaitingDraft(text: $0.text, id: $0.id, projectId: $0.project) }
+            var list = all
+            XCTAssertEqual(WaitingDraft.take(&list, project: c.project), all.first { $0.id == c.take }, c.name)
+            XCTAssertEqual(list.map(\.id), c.waiting, c.name)
+            XCTAssertEqual(list, all.filter { $0.id != c.take }, c.name)
+        }
+    }
+
     /// What a draft keeps when New chat closes without Start: every case of web/draftback.cases.json (web/newdraft.test.ts
     /// and Android run them too).
     func testDraftBackCases() throws {

@@ -104,6 +104,19 @@ test('the timer: a reminder that is due goes out once, with the group in the tex
   assert.deepEqual(sent, ['To-do due now|Cloudflare-Kosten prüfen · Examplecorp']);
 });
 
+test('a to-do reopened after its due time sends no late reminder', (t) => {
+  const due = '2099-03-10T15:00';
+  let now = rules.dueAt(due) - 60_000;
+  t.mock.method(Date, 'now', () => now);
+  const sent: string[] = [];
+  const own = todos.addTodo(null, { text: 'Send the invoice', due });
+  todos.updateTodo(null, own.id, { done: true });
+  now += 86_400_000;
+  todos.updateTodo(null, own.id, { done: false });
+  todos.checkTodoReminders((n) => sent.push(n.body), now);
+  assert.deepEqual(sent, []);
+});
+
 test('a reminder that goes out late (the computer slept) names the time that is really left', () => {
   const due = '2099-03-10T15:00';
   const titleAt = (minutesBefore: number) => {
@@ -219,6 +232,19 @@ test('a to-do handed to an agent: marked with its task, the prompt says how to t
   const { openTodosOf } = await import('./now.ts');
   const ev = { id: 'e1', at: 1, kind: 'done', summary: '', links: [], todos: [{ text: 'x', agentTask: 'abcd1234' }, { text: 'y', done: true }] } as unknown as import('./store.ts').ChatEvent;
   assert.deepEqual(openTodosOf([ev]), [{ i: 0, text: 'x', agentTask: 'abcd1234' }]);
+});
+
+test('two tabs handing off the same to-do after its old chat was archived start only one new chat', async () => {
+  const old = store.createTask({ prompt: 'Draft the release notes', cwd: dir, model: 'm' });
+  store.updateTask(old.id, { status: 'archived' });
+  const { id } = todos.addTodo(null, { text: old.prompt, agentTask: old.id });
+  const start = () => callApi(LOCAL_CTX, 'POST', '/api/tasks', { todo: { id } });
+  const before = store.listTasks().length;
+  const results = await Promise.all([start(), start()]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(store.listTasks().length, before + 1);
+  const started = results.find((r) => r.status === 200)!.body as { id: string };
+  assert.equal(todos.getTodo(null, id)?.agentTask, started.id);
 });
 
 test('a to-do imported from GitHub goes to the agent with its link, above the notes', async () => {

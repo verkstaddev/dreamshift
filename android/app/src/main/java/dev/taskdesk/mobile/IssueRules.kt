@@ -391,6 +391,12 @@ object IssueRules {
         })
     }
 
+    /** A refresh while the editor is open must not turn someone else's changes into local edits. */
+    fun changedFields(opened: Map<String, Any?>, current: Issue, fields: Map<String, Any?>): Map<String, Any?> {
+        val previous = previousFields(current, fields.keys)
+        return fields.filter { (key, value) -> opened[key] != value && previous[key] != value }
+    }
+
     /** Only undo fields that changed. Clearing a due date also removes its reminders. */
     fun previousFields(i: Issue, keys: Set<String>): Map<String, Any?> = mapOf(
         "title" to i.text, "notes" to i.notes.orEmpty(), "priority" to i.priority, "labels" to i.labels,

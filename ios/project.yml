@@ -234,7 +234,10 @@ targets:
         buildPhase: resources
       - path: ../web/draftplace.cases.json  # where a New chat runs (DraftPlace in NewTaskDrafts.swift), the same cases as web/newdraft.test.ts
         buildPhase: resources
+      - path: ../web/draftopen.cases.json  # project-specific waiting drafts (WaitingDraft.take)
       - path: ../web/draftback.cases.json  # what a draft keeps when New chat closes (WaitingDraft.back), the same cases as web/newdraft.test.ts
+        buildPhase: resources
+      - path: ../web/draftmerge.cases.json  # a text that comes back into the reply box (Drafts.merge), the same cases as web/draftmerge.test.ts
         buildPhase: resources
       - path: ../web/search.cases.json  # the one search rule (SearchMatch.swift), the same cases as web/search.test.ts
         buildPhase: resources
@@ -276,7 +279,7 @@ targets:
         buildPhase: resources
       - path: ../web/pins.cases.json  # pinned tasks, the same cases as web/pins.test.ts
         buildPhase: resources
-      - path: ../web/priority.cases.json  # Undo of a priority change (TaskItem.priorityBack), the same cases as web/priority.test.ts and Android's PriorityTest
+      - path: ../web/priority.cases.json  # Undo of a priority change (TaskItem.priorityBack) and the banner (PriorityCard.next), the same cases as web/priority.test.ts and Android's PriorityTest
         buildPhase: resources
       - path: ../web/readmark.cases.json  # the read mark (TaskPatch.seen), the same cases as Android's ReadMarkTest
         buildPhase: resources
@@ -387,6 +390,8 @@ targets:
       - path: ../web/projects.cases.json  # the list in projects and a project page's chats, the same cases as web/projects.test.ts
         buildPhase: resources
       - path: ../server/shown.cases.json  # signed approval texts and their lines (server/itemlogins.test.ts)
+        buildPhase: resources
+      - path: ../web/vaultslug.cases.json  # vault slugs, the same on every device (server/itemlogins.test.ts, VaultSlugTests)
         buildPhase: resources
       - path: ../server/pushsid.cases.json  # a server's sid8 and a task's notification group (server/push.ts)
         buildPhase: resources

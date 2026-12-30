@@ -2686,7 +2686,7 @@ struct TaskChat: View {
                 repliedCards.remove(done.id)
                 if body["note"] != nil {
                     Drafts.restore(id, box, sid: sid)
-                    if sid == ServerFiles.live { draft = draft.isEmpty ? box : draft.contains(box) ? draft : box + "\n\n" + draft }
+                    if sid == ServerFiles.live { draft = Drafts.merge(box, draft) }
                 }
             }
             await load()
@@ -2719,7 +2719,7 @@ struct TaskChat: View {
                 repliedCards.remove(done.id)
                 if body["note"] != nil {
                     Drafts.restore(id, box, sid: sid)
-                    if sid == ServerFiles.live { draft = draft.isEmpty ? box : draft.contains(box) ? draft : box + "\n\n" + draft }
+                    if sid == ServerFiles.live { draft = Drafts.merge(box, draft) }
                 }
             }
             await load()
@@ -3013,7 +3013,7 @@ struct TaskChat: View {
                 // screen is gone: the saved draft gets it).
                 // Sent on a server that no longer shows: only its kept drafts get the text (Drafts.restore).
                 let here = kept.sid == ServerFiles.live
-                if fromBox { Drafts.restore(id, boxText, sid: kept.sid); if here { draft = draft.isEmpty ? boxText : draft.contains(boxText) ? draft : boxText + "\n\n" + draft } }
+                if fromBox { Drafts.restore(id, boxText, sid: kept.sid); if here { draft = Drafts.merge(boxText, draft) } }
                 // Its quote comes back above the box too, unless another one is there by now.
                 if let sentQuote { if !here { QuoteDrafts.keep(id, sentQuote, sid: kept.sid) } else if quote == nil { quote = sentQuote; QuoteDrafts.set(id, sentQuote) } }
                 files.putBack(takenFiles)
@@ -4072,11 +4072,25 @@ enum Drafts {
     /// drafts (ServerFiles), never this one's, and nowhere once that server was removed (as Android's restoreReply).
     static func restore(_ taskId: String, _ text: String, sid: String? = nil) {
         let elsewhere = sid.flatMap { $0 == ServerFiles.live ? nil : $0 }
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = elsewhere.map { ServerFiles.kept($0, key(taskId)) as? String ?? "" } ?? get(taskId)
-        guard !t.isEmpty, !now.contains(t) else { return }
-        let merged = now.isEmpty ? text : text + "\n\n" + now
+        let merged = merge(text, now)
+        guard merged != now else { return }
         if let elsewhere { ServerFiles.keep(elsewhere, key(taskId), merged) } else { set(taskId, merged) }
+    }
+    /// `back` in front of `now`, once: nothing changes when it is blank or already in the box as a paragraph of its own
+    /// (`holds`). Pure, tested.
+    static func merge(_ back: String, _ now: String) -> String {
+        if holds(now, back) { return now }
+        return now.isEmpty ? back : back + "\n\n" + now
+    }
+    /// Whether the box already holds `text` as a paragraph of its own: how a message comes back into it (`text`, a blank
+    /// line, what was typed since). Never a match inside other text: "ok" is not in "look at the logs", so a message
+    /// taken back or not sent is never dropped. The same rule as web/draftmerge.ts `holdsParagraph`, with the same cases
+    /// (web/draftmerge.cases.json).
+    static func holds(_ box: String, _ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines), b = box.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return true }
+        return b == t || b.hasPrefix(t + "\n\n") || b.hasSuffix("\n\n" + t) || b.contains("\n\n" + t + "\n\n")
     }
     static func set(_ taskId: String, _ text: String) {
         if text.isEmpty { UserDefaults.standard.removeObject(forKey: key(taskId)) } else { UserDefaults.standard.set(text, forKey: key(taskId)) }
@@ -4345,8 +4359,7 @@ private extension TaskChat {
         if let message {
             let text = takeBack(message, eventId: "")
             Drafts.restore(taskId, text)
-            if draft.isEmpty { draft = text }
-            else if !draft.contains(text) { draft = text + "\n\n" + draft }
+            draft = Drafts.merge(text, draft)
             focused = true
         }
         Task { await load(); await store.refresh(full: false) }

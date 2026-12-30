@@ -3,7 +3,7 @@
 // mail, footers) folded behind "···". Pure and tested (mailview.test.ts); the HTML side is in MailBody.tsx.
 import { norm } from "./inboxsearch.ts";
 import { firstNameOf } from "./snippets.ts";
-import { urlChar, urlEnd } from "./urlfind.ts";
+import { cssUrlRule, urlChar, urlEnd } from "./urlfind.ts";
 
 export type Addr = { name: string; email: string };
 
@@ -161,11 +161,12 @@ export function trimText(text: string): { body: string; rest: string } {
 
 export type Seg = { text: string; href?: string };
 
-// A web address in plain text. Brackets count after the host and in pairs ("…/wiki/Mercury_(planet)"), so the ")" of
-// "(see https://example.com/x)" and the "(" of "https://example.com(new)" stay text, like the punctuation after it,
-// also that of every other script (urlChar in web/urlfind.ts); the ASCII signs after it are cut by urlEnd.
+// A web address in plain text, with a scheme or a bare "www." (whose href gets "https://"). Brackets count after
+// the host and in pairs ("…/wiki/Mercury_(planet)"), so the ")" of "(see https://example.com/x)" and the "(" of
+// "https://example.com(new)" stay text, like the punctuation after it, also that of every other script (urlChar in
+// web/urlfind.ts); the ASCII signs after it are cut by urlEnd.
 const PAIR = String.raw`\((?:[^\s<>()]|\([^\s<>()]*\))*\)`;
-const WEB_URL = String.raw`https?:\/\/${urlChar("<>()/?#")}+(?:[/?#](?:${urlChar("<>()")}|${PAIR})*)?`;
+const WEB_URL = String.raw`(?:https?:\/\/|(?<![\w@.])www\.)${urlChar("<>()/?#")}+(?:[/?#](?:${urlChar("<>()")}|${PAIR})*)?`;
 
 // A letter, digit, _ or - of a mail address: Latin letters with their accents (jürgen@x, also as u + U+0308). Other
 // scripts stay out: Chinese or Hindi text may stand right before an address without a space.
@@ -187,12 +188,16 @@ export function linkify(text: string): Seg[] {
       // The signs after a web address (urlEnd) stay text, and the search goes on right after it, so an address in
       // what it left ("https://example.com'jo@example.com") is still found.
       const url = m[1] ? urlEnd(m[1]) : "";
-      if (m[1] && !/^https?:\/\/./i.test(url)) {
+      if (m[1] && !/^(?:https?:\/\/|www\..)/i.test(url)) {
         re.lastIndex = i + 1;
         continue;
       }
       if (i > last) out.push({ text: t.slice(last, i) });
-      out.push(m[1] ? { text: url, href: url } : { text: m[2], href: `mailto:${m[2]}` });
+      out.push(
+        m[1]
+          ? { text: url, href: /^www\./i.test(url) ? `https://${url}` : url }
+          : { text: m[2], href: `mailto:${m[2]}` },
+      );
       last = re.lastIndex = i + (m[1] ? url.length : m[0].length);
     }
     if (last < t.length) out.push({ text: t.slice(last) });
@@ -265,8 +270,8 @@ export function replyRecipients(from: string, to: string | undefined, cc: string
 
 /** CSS with its remote url()s swapped for the proxied ones (`via`), others emptied. */
 export function proxyCss(css: string, via: (u: string) => string | null): string {
-  return css.replace(/url\(\s*(["']?)\s*((?:https?:)?\/\/(?:[^()"'\s]|\([^()"'\s]*\))+?)\s*\1\s*\)/gi, (_, _q: string, u: string) => {
-    const p = via(u);
+  return css.replace(cssUrlRule(), (_, dq: string, sq: string, bare: string) => {
+    const p = via(dq ?? sq ?? bare);
     return p ? `url("${p}")` : "none";
   });
 }

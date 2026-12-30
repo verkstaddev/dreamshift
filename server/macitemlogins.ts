@@ -14,7 +14,7 @@ import { writeFileAtomic } from '../kit/lib/writeatomic.cjs';
 import path from 'node:path';
 import { type ItemChange, type ReleaseItem, changeLines, cleanChange, readChange, readRelease, sameItem } from './itemlogins.ts';
 import { hostMatch, siteOf } from './sitelogins.ts';
-import { type CardMeta, type CardSecrets, type ItemMeta, type ItemSecrets, slugOf } from './onepass.ts';
+import { type CardMeta, type CardSecrets, type ItemMeta, type ItemSecrets, slugOf, vaultClash } from './onepass.ts';
 import * as vs from './vaultsdk.ts';
 import { PAUSE_MS, limited, offline } from './vaulterrors.ts';
 import { trustedPhoneKey } from './macguardmac.ts';
@@ -62,7 +62,7 @@ const pausedNote = (name: string, slug: string) => `${name}: 1Password rate limi
 type VaultRef = { name: string; account: string; role?: 'item' | 'free'; title?: string; addedAt?: number };
 type VaultToken = VaultRef & { token: string };
 type Saved = { vaults: VaultRef[] };
-function loadVaults(): Saved {
+export function loadVaults(): Saved {
   try {
     const v = JSON.parse(fs.readFileSync(tokensFile(), 'utf8')) as Saved;
     return { vaults: Array.isArray(v.vaults) ? v.vaults.filter((x) => typeof x?.name === 'string').map((x) => ({ name: x.name, account: String(x.account ?? ''), role: x.role === 'free' ? ('free' as const) : ('item' as const), ...(typeof x.title === 'string' && x.title && x.title !== x.name ? { title: x.title.slice(0, 100) } : {}), ...(typeof x.addedAt === 'number' ? { addedAt: x.addedAt } : {}) })) : [] };
@@ -105,6 +105,8 @@ export async function putToken(v: VaultToken): Promise<void> {
   const slug = slugOf(v.name);
   const clash = sameSlug(slug).find((x) => x.account !== v.account);
   if (clash) throw new Error(`"${clash.name}" (${clash.account}) is set up here already and has the same name as "${v.name}" (${v.account}). Dreamshift knows vaults by name: rename one of them in 1Password, then run the setup again.`);
+  const other = loadVaults().vaults.find((x) => vaultClash(x, v.name));
+  if (other) throw new Error(`"${other.title ?? other.name}" is set up here already with the same id as "${v.name}" (${slug}). Rename "${v.name}" in 1Password, or remove "${other.title ?? other.name}" first, then run the setup again.`);
   const r = await helperCall('token-put', { name: keychainName(v), token: v.token });
   if (r.ok !== true) throw new Error(String(r.error ?? 'The Keychain refused the token.'));
   const s = loadVaults();

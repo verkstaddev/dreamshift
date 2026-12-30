@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { startFiles } from './newdraft.ts';
+import { type DraftFile, startFiles } from './newdraft.ts';
 import { api, type Upload } from './api.ts';
 import { I } from './icons.tsx';
 import { useT } from './i18n.ts';
@@ -48,15 +48,24 @@ function writeKept(key: string, items: Item[]) {
   }
 }
 
+function restoredItems(files: DraftFile[]): Item[] {
+  const now = Date.now();
+  return files.map((f, i) => {
+    const name = f.name ?? (f.path.split('/').pop() || f.path);
+    const size = f.size ?? 0;
+    return { key: `back-${now}-${i}`, name, size, upload: { path: f.path, name, size }, ...(f.image ? { preview: mediaSrc(f.path) } : {}) };
+  });
+}
+
 const revoke = (url?: string) => url?.startsWith('blob:') && URL.revokeObjectURL(url);
 
 /** Files the person drops, pastes or picks for a message. They upload at once; the message then names their paths
  *  (images with their number, so "[image #2]" in the text names one file). */
-export function useAttachments(hooks: RefHooks = {}, keep?: string) {
+export function useAttachments(hooks: RefHooks = {}, keep?: string, initialFiles?: DraftFile[]) {
   const tr = useT();
   const hooksRef = useRef(hooks);
   hooksRef.current = hooks;
-  const [items, setItems] = useState<Item[]>(() => readKept(keep));
+  const [items, setItems] = useState<Item[]>(() => initialFiles ? restoredItems(initialFiles) : readKept(keep));
   // How many images are attached now: an image added gets the next number at once (before React renders).
   const imageCount = useRef(-1);
   if (imageCount.current < 0) imageCount.current = items.filter((it) => it.preview).length;
@@ -114,13 +123,9 @@ export function useAttachments(hooks: RefHooks = {}, keep?: string) {
 
   /** Files already uploaded come back into the box (a queued message taken back to edit). The text already names its
    *  images, so no "[image #n]" goes in; returns how many images were there before, to number the new ones after. */
-  const restore = useCallback((files: { path: string; image: boolean }[]) => {
+  const restore = useCallback((files: DraftFile[]) => {
     const before = imageCount.current;
-    const now = Date.now();
-    const back: Item[] = files.map((f, i) => {
-      const name = f.path.split('/').pop() || f.path;
-      return { key: `back-${now}-${i}`, name, size: 0, upload: { path: f.path, name, size: 0 }, ...(f.image ? { preview: mediaSrc(f.path) } : {}) };
-    });
+    const back = restoredItems(files);
     imageCount.current += back.filter((it) => it.preview).length;
     setItems((list) => [...list, ...back]);
     return before;

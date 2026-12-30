@@ -30,7 +30,7 @@ import { DATA_DIR } from './store.ts';
 import { setAside } from './setaside.ts';
 import { registrable } from './sitefilter.ts';
 import { isThisMachine } from '../kit/lib/localaddr.mjs';
-import { type CardMeta, type CardSecrets, type ItemMeta, type ItemSecrets, type OpRunner, runOp, sameVaultName, slugOf } from './onepass.ts';
+import { type CardMeta, type CardSecrets, type ItemMeta, type ItemSecrets, type OpRunner, runOp, slugOf, vaultClash } from './onepass.ts';
 import { type ManagerId, ITEM_ID, isManagerId, managerFor, managerOfToken } from './pwmanagers.ts';
 import { type Sealed, isMacKeyText, isSealed, keyCode } from './sealed.ts';
 import { checkSigned } from './macguardsig.ts';
@@ -611,7 +611,7 @@ export function putVault(person: string, input: { /** Dreamshift's own vaults (p
   const c = cfgOf(person);
   const had = c.vaults.find((x) => x.slug === slug);
   // Another vault whose name gives the same id (every name in Cyrillic, Japanese, … gives "vault"): never replace it.
-  if (had && had.manager !== 'taskdesk' && input.manager !== 'taskdesk' && !sameVaultName(had.name, name)) throw new Error(`"${had.name}" is set up already with the same id as "${name}" (${slug}). Rename one of them in your password manager, or remove "${had.name}" first (POST /api/site-logins/remove).`);
+  if (had && had.manager !== 'taskdesk' && input.manager !== 'taskdesk' && vaultClash(had, name)) throw new Error(`"${had.name}" is set up already with the same id as "${name}" (${slug}). Rename one of them in your password manager, or remove "${had.name}" first (POST /api/site-logins/remove).`);
   // Set up again by the person: no longer removed.
   if (c.removed?.[slug] !== undefined) delete c.removed[slug];
   if (had && had.tier !== tier) throw new Error(`${had.name} is ${had.tier === 'free' ? 'free' : 'on request'} now. To change its tier, remove it first (POST /api/site-logins/remove), then set it up again.`);

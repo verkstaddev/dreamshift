@@ -254,6 +254,18 @@ describe('a message after Stop', { concurrency: true }, () => {
       await finish(engine, id, unit);
     });
 
+    test(`${engine}: what the agent was still writing stays in the chat after Stop`, async () => {
+      // Given: the person reads the first words of an answer that is not finished.
+      const { id } = await working(engine);
+      store.broadcast({ type: 'delta', taskId: id, text: 'The first half of ' });
+      store.broadcast({ type: 'delta', taskId: id, text: 'an answer' });
+      // When: Stop.
+      stop(id);
+      await until('the stopped turn ended', () => !isRunning(id));
+      // Then: these words are the agent's last message, right before the Stopped row.
+      assert.deepEqual(store.getEvents(id).slice(-2).map((e) => [e.kind, 'text' in e && e.text]), [['assistant', 'The first half of an answer'], ['activity', 'Stopped']]);
+    });
+
     test(`${engine}: Resume after Stop goes on with the stopped request; a Stop after it ends that request again`, async () => {
       const { id, unit } = await working(engine);
       stop(id);
@@ -664,6 +676,33 @@ describe('Stop while Dreamshift looks for another subscription', () => {
         fs.writeFileSync(path.join(data, 'providers.json'), prevProviders);
       }
     });
+
+  test('after a failed turn: another provider picked meanwhile goes on with the chat', async () => {
+    const prevSecrets = process.env.TASKDESK_SECRETS_DIR;
+    const prevProviders = fs.readFileSync(path.join(data, 'providers.json'), 'utf8');
+    fs.rmSync(path.join(data, 'accounts.json'), { force: true });
+    accounts._resetRegistry();
+    process.env.TASKDESK_SECRETS_DIR = path.join(dir, 'empty-secrets');
+    fs.writeFileSync(path.join(data, 'providers.json'), JSON.stringify([{ id: 'codex-plan', kind: 'codex', name: 'OpenAI Codex', key: 'OPENAI_API_KEY', models: [''] }]));
+    const hold = path.join(log, 'hold-login'), started = path.join(log, 'login-started');
+    fs.rmSync(started, { force: true });
+    fs.writeFileSync(hold, '');
+    try {
+      const { id, unit } = await working('claude');
+      put(path.join(log, `${unit}.0.fail`), 'Your credit balance is too low to access the Anthropic API.');
+      await until('the search started', () => !isRunning(id) && fs.existsSync(started));
+      store.updateTask(id, { provider: 'codex-plan', model: '' });
+      fs.rmSync(hold, { force: true });
+      await until('Codex goes on', () => reads('codex', unit, 0).length > 0);
+      stop(id);
+      await until('no turn runs', () => !isRunning(id));
+      assert.ok('claude' in (store.getTask(id)!.providerRetryAt ?? {}), 'a second failure does not go back to Claude');
+    } finally {
+      fs.rmSync(hold, { force: true });
+      process.env.TASKDESK_SECRETS_DIR = prevSecrets;
+      fs.writeFileSync(path.join(data, 'providers.json'), prevProviders);
+    }
+  });
 });
 
 // #8168: Stop while Dreamshift still prepares the turn (before the engine starts) keeps the turn's message queued.

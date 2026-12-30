@@ -1,8 +1,8 @@
 import { Camera } from "./Camera.tsx";
 // Start a task like a new session in Claude Code desktop: a big composer in the middle, folder and model in its bar.
-import { type Draft, type startFiles, AUTO_FOLDER, backDraft, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
+import { type Draft, type startFiles, AUTO_FOLDER, NEW_DRAFT_FILES, backDraft, canMoveDraft, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
 import { modKey } from './keys.ts';
-import { keptKey, RefChips, useAttachments } from './Attach.tsx';
+import { RefChips, useAttachments } from './Attach.tsx';
 import { dropRef, goneRefs, plainRefs, promptFirstLine } from './imagerefs.ts';
 import { clipDots } from '../shared/text/clip.ts';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,8 +38,6 @@ import { escUsed } from "./typing.ts";
 import { projectNamed } from './sidesort.ts';
 
 const InlineHireBot = lazyPage(() => import("./HireBot.tsx").then((m) => m.HireBot), <PageSkeleton kind="hire" />);
-
-const NEW_FILES = keptKey('new');
 
 /**
  * Incognito (⇧⌘U, a server that has the box): the agent runs in an empty box and knows nothing of the person, their
@@ -173,7 +171,7 @@ export type BotBuilderProps = {
 
 /** `developer` (web/features.ts): folders, branches and places show. Off: the agent picks the folder by itself and the
  *  chips are the person's projects (the sidebar's own folders) instead of folders on disk. */
-export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], discardVoice, onTake, developer = true, projects = [], initialProject = null, initialMode = 'task', botBuilder }: { onCancel: () => void; onStart: (n: NewTask) => void; waiting: Draft[]; voiceOutbox?: NewTask[]; discardVoice?: (id: string) => void; onTake: (draft: Draft) => void; developer?: boolean; projects?: SidebarProject[]; initialProject?: string | null; initialMode?: 'task' | 'bot'; botBuilder?: BotBuilderProps }) {
+export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], discardVoice, onTake, developer = true, projects = [], initialProject = null, initialMode = 'task', botBuilder }: { onCancel: () => void; onStart: (n: NewTask) => void; waiting: Draft[]; voiceOutbox?: NewTask[]; discardVoice?: (id: string) => void; onTake: (taken: Draft | null, parked: Draft | null) => void; developer?: boolean; projects?: SidebarProject[]; initialProject?: string | null; initialMode?: 'task' | 'bot'; botBuilder?: BotBuilderProps }) {
   const canBot = !!botBuilder && getCaps().bots;
   const [mode, setMode] = useState<'task' | 'bot'>(() => (initialMode === 'bot' && canBot ? 'bot' : 'task'));
   const [modeDir, setModeDir] = useState<'left' | 'right' | null>(null);
@@ -191,16 +189,15 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
       setModeDir(null);
     }
   }, [initialMode, canBot]);
-  const [draft] = useState(() => openDraft(read(NEW_FILES) ? [] : waiting, initialProject));
-  const nextDraft = waiting.find((d) => d !== draft);
+  const [{ draft, parked, taken }] = useState(() => openDraft(waiting, initialProject));
+  const nextDraft = waiting.find((d) => d !== taken && (initialProject === null || d.project === initialProject));
   const [prompt, setPrompt] = useState(draft.text);
   // A folder belongs to this draft. The next new task still starts on Automatic.
   const [cwdPicked, setCwd] = useState(draft.folder ?? AUTO_FOLDER);
   // Developer off: always the automatic folder.
   const cwd = developer ? cwdPicked : AUTO_FOLDER;
-  const startProject = initialProject ?? draft.project;
-  const [project, setProject] = useState(startProject);
-  useEffect(() => setProject(startProject), [startProject]);
+  const [project, setProject] = useState(draft.project);
+  const lastProject = useRef(initialProject);
   const [newProject, setNewProject] = useState<string | null>(null);
   // The folder picker (FolderRef.tsx): "@" puts @path/ into the text.
   const [folderPick, setFolderPick] = useState<{ from: number; to: number } | null>(null);
@@ -279,13 +276,12 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
   }, []);
   // A draft that waits from a start that may have gone through keeps its task id while its text is unchanged.
   const sameStart = keptId(draft, prompt);
+  const handedOff = useRef(false);
   useEffect(() => {
-    const kept = backDraft(draft, { text: prompt, folder: cwdPicked, place, incognito, developer });
-    saveDraft(kept?.text, project, kept?.folder, kept?.id, incognito ? undefined : repeat, kept?.place);
-  }, [draft, prompt, project, cwdPicked, place, incognito, developer, repeat]);
-  useEffect(() => {
-    if (waiting.includes(draft)) onTake(draft);
-  }, [draft, waiting, onTake]);
+    if (handedOff.current) return;
+    handedOff.current = true;
+    if (parked || taken) onTake(taken, parked);
+  }, [parked, taken, onTake]);
   // Closing the picker also checks a folder picked again at the same path.
   const pickingFolder = picker === 'folder';
   useEffect(() => {
@@ -329,14 +325,17 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
       prevPrompt.current = dropRef(prevPrompt.current, n);
       setPrompt((cur) => dropRef(cur, n));
     },
-  }, NEW_FILES);
-  // A failed start's draft brings its files back; its text already names the images. Not over files the box kept.
-  const restored = useRef(false);
+  }, NEW_DRAFT_FILES, parked || taken ? draft.files ?? [] : undefined);
+  const hasFiles = files.items.some((item) => !!item.upload);
   useEffect(() => {
-    if (restored.current || !draft.files?.length || !waiting.includes(draft) || files.items.length) return;
-    restored.current = true;
-    files.restore(draft.files);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const kept = backDraft(draft, { text: prompt, folder: cwdPicked, place, incognito, developer, hasFiles });
+    saveDraft(kept?.text, project, kept?.folder, kept?.id, incognito ? undefined : repeat, kept?.place, hasFiles);
+  }, [draft, prompt, project, cwdPicked, place, incognito, developer, repeat, hasFiles]);
+  useEffect(() => {
+    if (initialProject === lastProject.current) return;
+    lastProject.current = initialProject;
+    if (canMoveDraft(prompt, files.items.length)) setProject(initialProject);
+  }, [initialProject, prompt, files.items.length]);
   // A label deleted from the text (select and delete, cut) takes its image out too, like its X does.
   useEffect(() => {
     const gone = goneRefs(prevPrompt.current, prompt);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FILE_REFRESH_MS, NO_FILES, chatPath, closeFile, dirsToRefresh, fileUrlPath, filterPaths, foldersTo, groupHits, openFile, readOpen, readQuery, shouldRefreshFile, takeFileLine } from "./filetree.ts";
+import { FILE_REFRESH_MS, NO_FILES, chatPath, closeFile, dirsToRefresh, fileUrlPath, filterPaths, foldersTo, groupHits, openFile, readOpen, readQuery, shouldRefreshFile, takeFileLine, takesDiskCopy } from "./filetree.ts";
 
 test("readQuery: names by words, ? for text, empty for nothing", () => {
   assert.deepEqual(readQuery("  "), { kind: "none" });
@@ -118,4 +118,10 @@ test("Files tab refresh runs every 10 s only when visible with no unsaved edit, 
   assert.equal(shouldRefreshFile(true, false, "saving"), false);
   assert.equal(shouldRefreshFile(true, false, "error"), false);
   assert.deepEqual(dirsToRefresh(["", "src", "src", "web/ui"]), ["", "src", "web/ui"]);
+});
+
+test("after a refused save, Reload from disk replaces the unsaved text", () => {
+  // Reload drops the edit first, so nothing waits any more, but the refused save still shows until the file is here.
+  assert.equal(takesDiskCopy(false, "error", true), true);
+  assert.equal(takesDiskCopy(true, "error", false), false); // the background refresh never replaces an unsaved edit
 });

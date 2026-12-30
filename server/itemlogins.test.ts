@@ -386,17 +386,11 @@ test('a family-account vault syncs at most hourly, and a rate limit pauses it', 
   mac._resetSyncClock();
 });
 
-test('vault ids drop accents instead of splitting the word', async () => {
+test('vault ids: every case of web/vaultslug.cases.json (the desktop app, iPhone and Android run the same)', async () => {
   const { slugOf } = await import('./onepass.ts');
-  assert.equal(slugOf('Privat · geschützt'), 'privat-geschutzt');
-  assert.equal(slugOf('Acme (Freigabe)'), 'acme-freigabe');
-});
-
-test('a vault whose name only gives the same id is another vault, not the same one set up again', async () => {
-  const { slugOf, sameVaultName } = await import('./onepass.ts');
-  assert.equal(slugOf('Личное'), slugOf('Работа'));
-  assert.equal(sameVaultName('Личное', 'Работа'), false);
-  assert.equal(sameVaultName('Privat', ' privat '), true);
+  const { slugs } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'web', 'vaultslug.cases.json'), 'utf8')) as { slugs: { name: string; slug: string }[] };
+  assert.ok(slugs.length > 20);
+  for (const c of slugs) assert.equal(slugOf(c.name), c.slug, JSON.stringify(c.name));
 });
 
 // ---------- what is shown is what is signed (review of #367, 28.11.) ----------
@@ -524,6 +518,19 @@ test('two vaults of the same name in two 1Password accounts do not mix on the Ma
   assert.deepEqual(mac.changeable(), []);
   const r = await mac.makeChange(il.cleanChange({ op: 'delete', vault: 'privat', item: ids.tk }));
   assert.equal(r.ok, false);
+  restoreMac();
+});
+
+test('a vault whose name only gives another vault\'s id never replaces it; the same vault set up again does', async () => {
+  const { vaultClash } = await import('./onepass.ts');
+  assert.equal(vaultClash({ name: 'Личное' }, 'Работа'), true);
+  assert.equal(vaultClash({ name: 'Work (old)' }, 'Work old'), true);
+  assert.equal(vaultClash({ name: 'Work', slug: 'privat' }, 'Privat'), true, 'renamed since: it keeps its id');
+  assert.equal(vaultClash({ name: 'Личное' }, 'Work'), false, 'another id');
+  assert.equal(vaultClash({ name: 'Личный' }, ` ${'личный'.normalize('NFD')}`), false, 'the same name');
+  assert.equal(vaultClash({ name: 'Личное', title: 'Работа' }, 'Работа'), false, 'the same vault by its new name');
+  fs.writeFileSync(process.env.TASKDESK_LOGINS_TOKENS!, JSON.stringify({ vaults: [{ name: 'Личное', account: 'my.1password.eu', role: 'item' }] }));
+  await assert.rejects(mac.putToken({ name: 'Работа', account: 'my.1password.eu', token: `ops_${'Z'.repeat(60)}`, role: 'item' }), /"Личное" is set up here already with the same id/);
   restoreMac();
 });
 

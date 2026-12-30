@@ -1423,7 +1423,7 @@ export function setMacAuto(person: string | null, on: boolean, waiting = false):
     for (const t of listTasks()) {
       if ((t.owner ?? null) !== person || t.status === 'archived') continue;
       for (const e of getEvents(t.id)) {
-        if (e.kind !== 'ask' || e.answered || e.proposal?.kind !== 'mac' || (e as { mac?: MacState }).mac?.[0]) continue;
+        if (e.kind !== 'ask' || e.answered || e.copied || e.proposal?.kind !== 'mac' || (e as { mac?: MacState }).mac?.[0]) continue;
         if (e.commands[0]) approveCardCommand(t.id, e.id, 0, autoBy(person));
       }
     }
@@ -1978,9 +1978,12 @@ function agentOutput(cmd: { action?: MacAction }, output: string, max = 8000): s
 /** For the agent's tool result and the log: the output (or error) of a run, cut to the end (a file to its start). */
 export function resultText(cmd: { command: string; secret?: boolean; mac?: string; action?: MacAction }, r: MacResult, why: string): string {
   const on = cmd.mac && r.mac ? r.mac : 'the computer';
-  if (r.exitCode === null) return `It did not run on ${on}: ${r.error ?? 'unknown error'}.`;
+  // A command stopped at its time limit has no exit code on a Mac or Linux, but it ran: told that it did not, the agent
+  // would run it a second time.
+  if (r.exitCode === null && !/^stopped\b/.test(r.error ?? '')) return `It did not run on ${on}: ${r.error ?? 'unknown error'}.`;
+  const end = [r.exitCode === null ? '' : `exit code ${r.exitCode}`, r.error].filter(Boolean).join(': ');
   const out = cmd.secret ? '(Output not shown: secret.)' : `Output:\n\`\`\`\n${agentOutput(cmd, r.output || '')}\n\`\`\``;
-  return `Ran on ${on} (${why}), exit code ${r.exitCode}.\n${out}`;
+  return `Ran on ${on} (${why}), ${end}.\n${out}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

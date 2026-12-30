@@ -74,16 +74,59 @@ const noteName = (s) => {
   return hashedName(t)
 }
 
+/** Normalize a note's project path for owner matching: under `home` as `~/…`, without resolving relative paths against cwd. */
+const normProject = (p, home) => {
+  if (!p) return null
+  const h = path.resolve(home)
+  const expanded = expand(String(p).trim(), h)
+  return path.isAbsolute(expanded) ? homeRelative(path.resolve(expanded), h) : expanded.replace(/\/+$/, '')
+}
+
+const sameOwner = (have, want, home) => {
+  const hp = normProject(have.project, home)
+  const wp = normProject(want.project, home)
+  if (hp || wp) return hp === wp
+  const claudeProj = (s) => typeof s === 'string' && s.startsWith('claude-code:')
+  if (claudeProj(have.source) || claudeProj(want.source)) return have.source === want.source
+  return true
+}
+
+/** True only when `<stem>--<suffix>.md` is an import-generated suffixed note of the same project. */
+const sameSuffixedProject = (have, suffix, want, home) => {
+  const hp = normProject(have.project, home)
+  const wp = normProject(want.project, home)
+  if (!hp || hp !== wp) return false
+  const where =
+    typeof have.source === 'string' && have.source.startsWith('claude-code:')
+      ? have.source.slice('claude-code:'.length)
+      : have.source === 'codex'
+        ? path.basename(hp)
+        : null
+  if (!where) return false
+  const expected = slugOf(where) || 'other'
+  return suffix === expected || (suffix.startsWith(`${expected}-`) && /^\d+$/.test(suffix.slice(expected.length + 1)))
+}
+
 /**
  * The file an imported item writes: one rule for the imports of Claude Code, Codex and Antigravity (#6155). Its own
  * name when that is free or already its own; else `<name>--<where>` (the project or item it came from), and a number
  * after that when that is taken too (slugOf cuts at 60 characters, so two of those can meet as well, #7787). `owners`
- * (file → the item's key) is kept in .imported.json, so every later import gives the item the same file.
+ * (file → the item's key) is kept in .imported.json, so every later import gives the item the same file. A note on disk
+ * without a local owner counts as taken unless its saved project/source is this item's own.
  */
-function ownName(owners, file, key, where) {
-  const free = (f) => !owners[f] || owners[f] === key
+function ownName(owners, file, key, where, onDisk, home, want) {
+  if (owners[file] === key) return file
+  const stem = file.slice(0, -3)
+  const baseNote = onDisk.get(file)
+  if (baseNote && !owners[file] && sameOwner(baseNote, want, home)) return file
+  for (const [f, have] of onDisk) {
+    if (!f.startsWith(`${stem}--`)) continue
+    if (owners[f] === key) return f
+    if (!owners[f] && sameSuffixedProject(have, f.slice(stem.length + 2, -3), want, home)) return f
+  }
+  const free = (f) => (!owners[f] && !onDisk.has(f)) || owners[f] === key
   if (free(file)) return file
-  const base = `${file.slice(0, -3)}--${slugOf(where) || 'other'}`
+  const base = `${stem}--${slugOf(where) || 'other'}`
   let f = `${base}.md`
   for (let n = 2; !free(f); n++) f = `${base}-${n}.md`
   return f
@@ -643,6 +686,7 @@ export function importClaude({ home = os.homedir(), store = new Store(storeDir(h
   // Which source file each imported note came from (dest file → source path), so two projects' notes of one name do not
   // replace each other.
   const owners = state['\u0000owners'] ?? {}
+  const onDisk = new Map(store.notes().map((n) => [n.file, n]))
   const res = { imported: [], updated: [], skipped: 0, secrets: [], renamed: [], from: folders }
   const ix = store.indexEdit()
   for (const dir of folders) {
@@ -677,8 +721,13 @@ export function importClaude({ home = os.homedir(), store = new Store(storeDir(h
         continue
       }
       const projectDir = dir.includes(`${path.sep}.claude${path.sep}projects${path.sep}`) ? path.basename(path.dirname(dir)) : null
+      // Claude Code's notes lack the source; a note from a project's folder says which project it came from and only
+      // matters there (its folder, when the encoded name still leads to one).
+      const { meta, body } = parseNote(text)
+      const project = meta.project ?? (projectDir ? projectPath(projectDir, home) : null)
+      const source = meta.source ?? `claude-code${projectDir ? `:${projectDir}` : ''}`
       // The same name from another folder than the one it came from first: its own name, with the project.
-      const fname = ownName(owners, f, src, projectDir ?? path.basename(dir))
+      const fname = ownName(owners, f, src, projectDir ?? path.basename(dir), onDisk, home, { project, source })
       if (fname !== f) res.renamed.push(`${f.slice(0, -3)} → ${fname.slice(0, -3)}`)
       if (stones[fname] && stones[fname] >= mtime) {
         res.skipped++
@@ -695,11 +744,7 @@ export function importClaude({ home = os.homedir(), store = new Store(storeDir(h
         fs.mkdirSync(trash, { recursive: true })
         fs.copyFileSync(dest, path.join(trash, `${now}-${fname}`))
       }
-      // Claude Code's notes lack the source; a note from a project's folder says which project it came from and only
-      // matters there (its folder, when the encoded name still leads to one).
-      const { meta, body } = parseNote(text)
-      const project = meta.project ?? (projectDir ? projectPath(projectDir, home) : null)
-      const out = renderNote({ name: fname.slice(0, -3), description: meta.description || firstLine(body), type: TYPES.includes(meta.type) ? meta.type : 'reference', updated: meta.updated ?? today(mtime, tz), source: meta.source ?? `claude-code${projectDir ? `:${projectDir}` : ''}`, project }, body)
+      const out = renderNote({ name: fname.slice(0, -3), description: meta.description || firstLine(body), type: TYPES.includes(meta.type) ? meta.type : 'reference', updated: meta.updated ?? today(mtime, tz), source, project }, body)
       writeFileAtomic(dest, out, { mode: 0o600, mtimeMs: mtime })
       owners[fname] = src
       if (stones[fname]) delete stones[fname]
@@ -845,6 +890,7 @@ export function importOthers({ home = os.homedir(), store = new Store(storeDir(h
   const state = readJson(stateFile, {})
   // The same files the Claude Code import owns (ownName): one map, so no import takes another's note.
   const owners = state['\u0000owners'] ?? {}
+  const onDisk = new Map(store.notes().map((n) => [n.file, n]))
   const stones = store.tombstones()
   const ix = store.indexEdit()
   for (const s of sources) {
@@ -857,7 +903,7 @@ export function importOthers({ home = os.homedir(), store = new Store(storeDir(h
     for (const it of items) {
       if (!it.name || !NOTE_FILE.test(`${it.name}.md`)) continue
       const key = `${s.source}:${it.key}`
-      const fname = ownName(owners, `${it.name}.md`, key, it.where)
+      const fname = ownName(owners, `${it.name}.md`, key, it.where, onDisk, home, { project: it.project, source: s.source })
       const name = fname.slice(0, -3)
       const text = `${it.description}\n${it.body}`
       const sha = sha1(`${name}\n${text}`)

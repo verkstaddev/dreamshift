@@ -255,9 +255,11 @@ struct NewTaskView: View {
                 if store.places.count > 1 && !incognito && store.developer {
                     Section {
                         Picker(tr("Runs on"), selection: Binding(get: { place }, set: { place = $0; pickedPlace = $0 })) {
-                            ForEach(store.places) { p in PlaceRowLabel(place: p).tag(p.id) }
+                            // Ids for NewChatDraftUITests: a row's label is the whole PlaceRowLabel (name, memory, chats).
+                            ForEach(store.places) { p in PlaceRowLabel(place: p).accessibilityIdentifier("place-\(p.id)").tag(p.id) }
                         }
                         .pickerStyle(.navigationLink)
+                        .accessibilityIdentifier("newchat-runs-on")
                     } header: { Text(tr("Place")) } footer: {
                         Text(tr("Every place has the same account, connectors and logins."))
                     }
@@ -370,8 +372,8 @@ struct NewTaskView: View {
             if UserDefaults.standard.bool(forKey: "demoNewModels") {
                 Task { try? await Task.sleep(for: .seconds(2)); pickingModel = true }
             }
-            // The Model row's shots: no keyboard over it.
-            focused = UserDefaults.standard.string(forKey: "demoNewModel") == nil
+            // The Model row's shots and `-demoNewNoFocus 1` (NewChatDraftUITests): no keyboard over the form.
+            focused = UserDefaults.standard.string(forKey: "demoNewModel") == nil && !UserDefaults.standard.bool(forKey: "demoNewNoFocus")
             #else
             focused = true
             #endif

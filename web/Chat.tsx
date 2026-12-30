@@ -1,13 +1,14 @@
 import { Camera } from "./Camera.tsx";
 // The conversation of one task, laid out like Claude Code desktop.
 import { expression } from "./botface.ts";
-import { ariaKeys } from "./keys.ts";
+import { ariaKeys, numberKey } from "./keys.ts";
 import { botTitleText } from "./botface.ts";
 import { ChatGraph, useChatGraph } from "./BotGoal.tsx";
 import { botAlertOf, BotFace, followBotPointer, stopBotPointer } from "./BotFace.tsx";
 import { deferSend, keptKey, RefChips, useAttachments } from "./Attach.tsx";
 import { splitForRestore } from "./restore.ts";
 import { dropRef, goneRefs, keepMessage, messageBody, refParts, splitAttachments, stripRefs } from "./imagerefs.ts";
+import { holdsParagraph } from "./draftmerge.ts";
 import { clipDots } from "../shared/text/clip.ts";
 import { DictationState, HoldBar, useDictationBox, useHoldMark, useVoice, VoiceBar, VoiceError, VoiceHead, VoiceLive, VoiceMic, VOICE_CANCEL, VOICE_RETRY, isVoiceCancelKey, isVoiceRetryKey } from "./Voice.tsx";
 import { around, dictate, takeWorking, type Dictated } from "./voicetext.ts";
@@ -1538,7 +1539,8 @@ function RewindDialog({ task, events, start, onClose, onRestored }: {
       e.preventDefault();
       return;
     }
-    const c = CHOICES.find((x) => x.key === e.key);
+    const digit = numberKey(e)?.toString();
+    const c = CHOICES.find((x) => x.key === digit);
     if (c) {
       e.preventDefault();
       void run(c);
@@ -1882,7 +1884,7 @@ export const Chat = memo(function Chat(props: {
         restoreMessageRef.current(d.text);
         return;
       }
-      setDraft((cur) => (cur.includes(d.text) ? cur : cur.trim() ? `${d.text}\n\n${cur}` : d.text));
+      setDraft((cur) => (holdsParagraph(cur, d.text) ? cur : cur.trim() ? `${d.text}\n\n${cur}` : d.text));
       openComposerRef.current(); // the box opens again, so the text is in view
     };
     window.addEventListener("taskdesk:draft", on);

@@ -446,6 +446,7 @@ function log(i: Issue, by: string, t: string) {
 /** Applies the fields; records what changed in the activity. */
 function apply(f: File, i: Issue, set: Partial<Issue>, by: string) {
   const now = Date.now();
+  const wasClosed = closed(i.status);
   // A person who changes a task's own issue makes it theirs: it no longer goes with its task (taskGone) nor takes its title.
   if (by !== 'taskdesk' && by !== 'agent' && Object.keys(set).length) delete i.auto;
   if ('group' in set && (set.group ?? null) !== (i.group ?? null)) {
@@ -490,7 +491,9 @@ function apply(f: File, i: Issue, set: Partial<Issue>, by: string) {
     if (v == null || (Array.isArray(v) && !v.length)) delete (i as Record<string, unknown>)[k];
     else (i as Record<string, unknown>)[k] = v;
   }
-  if (timing || previousRecipient !== remindsWhom(i)) i.fired = i.due ? pastFires(i.due, i.remind ?? [], now, issueZone(i)) : [];
+  // A closed to-do's reminders are never marked: reopened, the ones that passed meanwhile must not go out late.
+  const reopened = wasClosed && !closed(i.status);
+  if (timing || reopened || previousRecipient !== remindsWhom(i)) i.fired = i.due ? pastFires(i.due, i.remind ?? [], now, issueZone(i)) : [];
   i.updatedAt = now;
 }
 
@@ -1243,6 +1246,8 @@ export function importIssues(person: string | null, list: ImportedIssue[]): { ad
     if (k) here.set(k, i);
   }
   const keys = new Set(f.issues.flatMap((i) => [i.key, ...(i.aliases ?? [])]));
+  // Each new one gets an order of its own, below the rest: between two with the same order a dragged card has no place.
+  let bottom = Math.max(0, ...f.issues.map((i) => i.order ?? 0));
   const now = Date.now();
   for (const x of list) {
     const k = extKey(x.ext);
@@ -1253,6 +1258,8 @@ export function importIssues(person: string | null, list: ImportedIssue[]): { ad
       const follow = visible && followsOutside(old.ext?.state, x.status, old.status);
       if (follow) {
         log(old, me, `set the status to ${STATUS_NAME[x.status]} (as in ${sourceName(x.ext)})`);
+        // Reopened outside: as in `apply`, no late reminder.
+        if (old.due && closed(old.status) && !closed(x.status)) old.fired = pastFires(old.due, old.remind ?? [], now, issueZone(old));
         old.status = x.status;
         if (x.status === 'done') Object.assign(old, { done: true, doneAt: now });
         else delete old.done, delete old.doneAt;
@@ -1275,7 +1282,7 @@ export function importIssues(person: string | null, list: ImportedIssue[]): { ad
     else f.seq[g.key] = Math.max(f.seq[g.key] ?? 0, num);
     const labels = ensureLabels(f, x.labels, x.labelColors);
     const from = x.key ? `${sourceName(x.ext)} (${x.key})` : sourceName(x.ext);
-    const i: Issue = { id: randomUUID().slice(0, 8), key, text: clip(x.text, 500), status: x.status, priority: x.priority, labels, group: g.id, assignee: x.assignee, creator: me, order: 0, ext: { ...x.ext, state: x.status }, at: x.at, updatedAt: now, activity: [{ at: now, by: me, text: `imported it from ${from}` }] };
+    const i: Issue = { id: randomUUID().slice(0, 8), key, text: clip(x.text, 500), status: x.status, priority: x.priority, labels, group: g.id, assignee: x.assignee, creator: me, order: ++bottom, ext: { ...x.ext, state: x.status }, at: x.at, updatedAt: now, activity: [{ at: now, by: me, text: `imported it from ${from}` }] };
     // Its key there still finds it (LIN-12 in a group with another key); a GitHub "owner/repo#12" is no key.
     if (/^[A-Z][A-Z0-9]*-\d+$/.test(x.key) && x.key !== key) i.aliases = [x.key];
     if (x.notes) i.notes = clip(x.notes, 20_000);

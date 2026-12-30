@@ -259,8 +259,8 @@ export async function portAnswers(port: number, timeout = 1000): Promise<boolean
 // answers there yet).
 const claimedPorts = new Set<number>();
 
-/** Claims `port` for `unit` unless it belongs to another dev server already (saved ones count only with `saved`, i.e.
- *  autoPort: a fixed port is checked by what answers there). The in-memory check and the claim run without yielding in
+/** Claims `port` for `unit` unless it belongs to another dev server already (running saved ones always count, also for
+ *  a fixed port: while one boots, nothing answers there yet). The in-memory check and the claim run without yielding in
  *  between, so two starts never both get the port. */
 async function claimPort(port: number, unit: string, saved: boolean): Promise<boolean> {
   if (saved) for (const e of load()) if (e.port === port && e.unit !== unit && (await running(e))) return false;
@@ -393,8 +393,8 @@ export async function startDevServer(task: Task, name: string, waitMs = 45_000):
     for (const o of others) if (await running(o)) activeCount++;
     if (activeCount >= MAX_TASK_SERVERS) throw new DevError(429, `This chat already has ${MAX_TASK_SERVERS} running dev servers. Stop one first.`);
     let port = c.port;
-    if (port && !(await reservePort(port, unit, c.autoPort))) {
-      if (!c.autoPort) return { ok: false, name, url: null, port, error: `Port ${port} is already in use by another process. Stop it, or set "autoPort": true.` };
+    if (port && !(await reservePort(port, unit, true))) {
+      if (!c.autoPort) return { ok: false, name, url: null, port, error: `Port ${port} is already in use by another process or a dev server that is starting. Stop it, or set "autoPort": true.` };
       const p = await reserveNextPort(port + 1, unit);
       if (!p) return { ok: false, name, url: null, port, error: `No free port after ${port}.` };
       port = p;

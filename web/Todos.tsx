@@ -6,14 +6,14 @@
 // list, + adds one, ⋯ renames, recolours or removes them. Reminders fire on the server (server/todos.ts) as a push to
 // the phones; the open app shows a note (App.tsx `todo-due`).
 import { DatePick, TimePick } from "./DatePick.tsx";
-import { inOverlay, ownEsc, escUsed } from "./typing.ts";
+import { inOverlay, ownEsc, escUsed, renameKeys } from "./typing.ts";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { langLocale, useT } from "./i18n.ts";
 import { undoable } from "./undo.ts";
 import { api, type OwnTodo, type Task, type TodoFields, type TodoGroup } from "./api.ts";
 import { I } from "./icons.tsx";
 import { getCaps } from "./caps.ts";
-import { BUCKETS, GROUP_COLORS, PRIO_BUCKETS, REMIND_STEPS, bucketOf, byDue, cleanGrouping, cleanTodoFilter, dueLabel, hasTime, prioBucketOf, remindLabel, type TodoGrouping } from "./todos.ts";
+import { BUCKETS, GROUP_COLORS, PRIO_BUCKETS, REMIND_STEPS, bucketOf, byDue, changedFields, cleanGrouping, cleanTodoFilter, dueLabel, hasTime, prioBucketOf, remindLabel, type TodoGrouping } from "./todos.ts";
 import { PriorityIcon } from "./PriorityIcon.tsx";
 import { CloseButton, Surface } from "./surface.tsx";
 import { Button, Chip, Count, Dot, Empty, IconButton, Segmented, Select, SidebarRow, SkeletonRows } from "./ui.tsx";
@@ -430,6 +430,7 @@ function useDialogKeys(onClose: () => void, onSave?: () => void, onAgent?: () =>
     const onKey = (e: KeyboardEvent) => {
       // An open date or time picker in the dialog handles its own keys (arrows, Enter, Escape closes only the picker).
       if (inOverlay(e) || ownEsc(e)) return;
+      if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.hasAttribute("data-own-enter")) return;
       if (e.key === "Escape") {
         escUsed(e);
         ref.current.onClose();
@@ -473,8 +474,11 @@ function TodoEditor({ row, groups, defaultGroup, onGroups, onOpenTask, agentTask
       const fields: TodoFields = { text: text.trim(), group: g, due, remind: due ? remind : [] };
       const own = row?.own;
       if (own) {
-        const back: TodoFields = { text: own.text, notes: own.notes ?? "", group: own.group ?? null, due: own.due ?? null, remind: own.remind ?? [] };
-        await undoable(tr("Changed “{text}”", { text: own.text.slice(0, 40) }), () => api.editTodo(own.id, { ...fields, notes }), () => api.editTodo(own.id, back).then(reload));
+        const opened: TodoFields = { text: own.text, notes: own.notes ?? "", group: own.group ?? null, due: own.due ?? null, remind: own.remind ?? [] };
+        const edited: TodoFields = { ...fields, notes };
+        const changed = changedFields(opened, edited);
+        const back = changedFields(edited, opened);
+        if (Object.keys(changed).length) await undoable(tr("Changed “{text}”", { text: own.text.slice(0, 40) }), () => api.editTodo(own.id, changed), () => api.editTodo(own.id, back).then(reload));
       } else await undoable(tr("Added “{text}”", { text: text.trim().slice(0, 40) }), () => api.addTodo({ ...fields, text: text.trim(), notes }), (t) => api.deleteTodo(t.id).then(reload));
       onSaved();
     } catch (e) {
@@ -632,7 +636,7 @@ function GroupsDialog({ groups, onClose, onError }: { groups: TodoGroup[]; onClo
         {list.map((g) => (
           <div key={g.id} className="todo-group-row">
             <IconButton size="sm" className="todo-color" style={{ background: g.color }} label={tr("Next colour")} onClick={() => recolor(g)} />
-            <Input aria-label={tr("Name")} defaultValue={g.name} onBlur={(e) => rename(g, e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+            <Input aria-label={tr("Name")} data-own-esc data-own-enter defaultValue={g.name} onBlur={(e) => rename(g, e.target.value)} onKeyDown={(e) => renameKeys(e, g.name)} />
             <IconButton label={tr("Remove the group")} onClick={() => remove(g)}>
               <I.trash />
             </IconButton>

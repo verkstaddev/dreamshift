@@ -147,6 +147,13 @@ export function byDue<T extends { due?: string | null; at: number }>(a: T, b: T)
   return b.at - a.at;
 }
 
+/** What the editor changed since it opened. Only these fields are saved: the others may have a newer value from another
+ *  window, a phone or an agent by then. */
+export function changedFields<T extends object>(opened: T, edited: T): Partial<T> {
+  const keys = (Object.keys(edited) as (keyof T)[]).filter((k) => JSON.stringify(edited[k]) !== JSON.stringify(opened[k]));
+  return Object.fromEntries(keys.map((k) => [k, edited[k]])) as Partial<T>;
+}
+
 /** The group filter after the groups loaded: a group that is gone (removed here or on another device) shows All (#4844). */
 export const cleanTodoFilter = (filter: string, groups: { id: string }[]) =>
   filter === 'all' || filter === 'none' || groups.some((g) => g.id === filter) ? filter : 'all';

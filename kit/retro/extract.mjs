@@ -32,6 +32,10 @@ function shortReply(text) {
 const isPerson = (e) => e.kind === 'user' && (e.by === 'person' || e.by === 'tim' || e.by === undefined)
   && !/^\[A note from the agent of the (?:task|chat) /.test(e.text ?? '') && !/^<task-notification>/.test(e.text ?? '');
 
+// A card that did not stop at the person: the orchestrator answered the question, turned the done report back, or
+// still decides on it (server/tools.ts decideOn; for done cards the same rule as doneStands in shared/items/chatitem.ts).
+const notForPerson = (e) => e.byOrchestrator === true || e.turnedBack === true || e.deciding === true;
+
 /** tasks: [{id, title, cwd, owner}]; eventsOf(id) → the task's visible events, oldest first. */
 export function extract({ tasks, eventsOf, person = null, since, until = Date.now() }) {
   const episodes = [];
@@ -51,8 +55,7 @@ export function extract({ tasks, eventsOf, person = null, since, until = Date.no
       const win = e.at >= since && e.at <= until;
       if (e.kind === 'ask' || e.kind === 'done') {
         if (e.proposal) continue; // Dreamshift's own merge/split cards
-        // Not a done report: the orchestrator still decides on it or turned it back (shared/items/chatitem.ts doneStands).
-        if (e.kind === 'done' && (e.deciding === true || e.turnedBack === true)) continue;
+        if (notForPerson(e)) continue;
         last = e;
         if (win) {
           if (e.kind === 'ask') { m.asks++; if (/^Waits for your Mac|^Run on your Mac/.test(e.question ?? '')) m.macWaits++; }
@@ -88,7 +91,7 @@ export function extract({ tasks, eventsOf, person = null, since, until = Date.no
       last = null;
     }
     // A card still open at the end is a blocker too.
-    const lastStop = [...evs].reverse().find((e) => (e.kind === 'ask' && !e.proposal) || isPerson(e));
+    const lastStop = [...evs].reverse().find((e) => (e.kind === 'ask' && !e.proposal && !notForPerson(e)) || isPerson(e));
     if (lastStop?.kind === 'ask' && lastStop.at >= since && lastStop.at <= until) {
       episodes.push({ ...base, type: 'ask-open', at: lastStop.at, question: short(lastStop.question), options: (lastStop.options ?? []).map((o) => o.label) });
     }

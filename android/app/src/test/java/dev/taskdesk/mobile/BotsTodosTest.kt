@@ -93,6 +93,21 @@ class BotsTodosTest {
         assertEquals(listOf("Write the release notes" to null), rest)
     }
 
+    /** New chat opens only its own project: shared cases with web and iPhone. */
+    @Test fun draftOpenCases() {
+        val file = Json.parseToJsonElement(javaClass.classLoader!!.getResource("draftopen.cases.json")!!.readText()).jsonObject
+        fun s(o: kotlinx.serialization.json.JsonObject, k: String) = o[k]?.jsonPrimitive?.contentOrNull
+        for (c in file["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = s(c, "name")
+            val all = c["drafts"]!!.jsonArray.map { it.jsonObject }
+            val result = NewTaskRules.take(all, s(c, "project")) { s(it, "project") }
+            assertEquals(name, all.firstOrNull { s(it, "id") == s(c, "take") }, result?.first)
+            val rest = result?.second ?: all
+            assertEquals(name, c["waiting"]!!.jsonArray.map { it.jsonPrimitive.content }, rest.map { s(it, "id") })
+            assertEquals(name, all.filter { s(it, "id") != s(c, "take") }, rest)
+        }
+    }
+
     /** What a draft keeps when New chat closes without Start: every case of web/draftback.cases.json (the test resources
      *  include web/), the cases web/newdraft.test.ts and the iPhone's NewTaskDraftsTests run too. `sameId` is not
      *  checked here: Android keeps the id by the words in Store's `keptIds`, outside `back`. */

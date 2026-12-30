@@ -60,6 +60,13 @@ test('imageLinks and proxyCss: parentheses in a CSS background file name are kep
   assert.equal(proxyCss(`background:url(${url})`, (u) => links[u] ?? null), `background:url("${links[url]}")`);
 });
 
+test('imageLinks and proxyCss: a space in a quoted CSS background file name is kept whole', () => {
+  const url = 'https://cdn.example.com/my bg.png';
+  const links = imageLinks('alice', `<div style="background:url(&quot;${url}&quot;)"></div>`);
+  assert.deepEqual(Object.keys(links), [url]);
+  assert.equal(proxyCss(`background:url("${url}")`, (u) => links[u] ?? null), `background:url("${links[url]}")`);
+});
+
 test('fetchable / blocked: only public http(s) addresses on usual ports', () => {
   assert.ok(fetchable('https://example.com/a.png'));
   assert.ok(fetchable('http://example.com:8080/a.png'));

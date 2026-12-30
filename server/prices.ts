@@ -10,8 +10,8 @@ import path from 'node:path';
 
 /** $ per million tokens: new input, output, cache read, cache write (5 min), cache write (1 h). */
 export type Price = { i: number; o: number; cr: number; cw: number; c1: number };
-/** A model's price, and a higher one from `min` prompt tokens on (OpenRouter's `overrides`). */
-export type ModelPrice = Price & { over?: Price & { min: number } };
+/** A model's price, and the next one from `min` prompt tokens on (OpenRouter's `overrides`), which may have a next one too. */
+export type ModelPrice = Price & { over?: ModelPrice & { min: number } };
 export type PriceList = { fetched: number; source: string; models: Record<string, ModelPrice> };
 
 export const SOURCE = 'https://openrouter.ai/api/v1/models';
@@ -53,15 +53,19 @@ export function parseOpenRouter(body: unknown, now = Date.now()): PriceList {
     if (!m?.id || !m.pricing || m.id.includes(':')) continue;
     const base = fromOr(m.pricing);
     if (base.i <= 0 && base.o <= 0) continue;
-    const ov = m.pricing.overrides?.find((x) => typeof x.min_prompt_tokens === 'number');
-    models[m.id.replace(/^~/, '')] = ov ? { ...base, over: { ...fromOr({ ...m.pricing, ...ov }), min: ov.min_prompt_tokens! } } : base;
+    // From the highest threshold down, so each price holds the next one.
+    let over: ModelPrice['over'];
+    for (const ov of (m.pricing.overrides ?? []).filter((x) => typeof x.min_prompt_tokens === 'number').sort((a, b) => b.min_prompt_tokens! - a.min_prompt_tokens!))
+      over = { ...fromOr({ ...m.pricing, ...ov }), min: ov.min_prompt_tokens!, ...(over ? { over } : {}) };
+    models[m.id.replace(/^~/, '')] = over ? { ...base, over } : base;
   }
   return { fetched: now, source: SOURCE, models };
 }
 
 /**
  * The names a row's model may have in the list: `claude-opus-5-5` → `anthropic/claude-opus-5.5`; a dated id
- * (`claude-haiku-4-5-20251001`) without its date; an OpenRouter id as it is, also without a `:variant`.
+ * (`claude-haiku-4-5-20251001`, `gpt-5.5-2026-04-23`: servers answer with it when asked for `gpt-5.5`) without its
+ * date; an OpenRouter id as it is, also without a `:variant`.
  */
 export function candidates(model: string): string[] {
   const m = model.trim().toLowerCase().replace(/\[1m\]$/, '');
@@ -74,6 +78,7 @@ export function candidates(model: string): string[] {
     const dotted = undated.replace(/-(\d+)-(\d+)$/, '-$1.$2');
     for (const x of [dotted, undated]) add(`anthropic/${x.startsWith('claude-') ? x : `claude-${x}`}`);
   }
+  if (!isClaude(bare)) add(bare.replace(/-\d{4}-?\d{2}-?\d{2}$/, ''));
   return out;
 }
 
@@ -108,15 +113,16 @@ function lookup(list: PriceList | null, model: string): ModelPrice | null {
   const bare = names[0];
   if (!isClaude(bare)) {
     // An OpenRouter id the list names under its vendor only (`kimi-k3.1-pro` for `moonshotai/kimi-k3.1-pro`).
-    const key = list && !bare.includes('/') ? Object.keys(list.models).find((k) => k.endsWith(`/${bare}`)) : undefined;
+    const keys = list && !bare.includes('/') ? Object.keys(list.models) : [];
+    const key = names.map((n) => keys.find((k) => k.endsWith(`/${n}`))).find(Boolean);
     return key ? list!.models[key] : null;
   }
   return BUILTIN.find(([re]) => re.test(bare))?.[1] ?? null;
 }
 
-/** The price that applies to one call: the long-prompt price once the prompt reaches its threshold. */
+/** The price that applies to one call: the long-prompt price with the highest threshold the prompt reaches. */
 export function priceFor(mp: ModelPrice, promptTokens: number): Price {
-  return mp.over && promptTokens >= mp.over.min ? mp.over : mp;
+  return mp.over && promptTokens >= mp.over.min ? priceFor(mp.over, promptTokens) : mp;
 }
 
 // ---- the list on disk and its refresh ----

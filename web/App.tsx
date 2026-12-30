@@ -5,6 +5,7 @@ import { DrawerHead, FrameNav, SideBrand, SideNewChat, SideViews } from "./SideC
 import { BotDetails, BotTopBento, type BentoViewKind } from "./BotDetails.tsx";
 import type { AskGoal } from "./BotGoal.tsx";
 import { expression } from "./botface.ts";
+import { hasNewLimit, readLimitSeen } from "./limitseen.ts";
 import { ariaKeys, keyText, isPanelKey, modKey, numberKey, onlyModKey } from "./keys.ts";
 import { buildBotSidebar, isModHoldEnd, isModHoldKey, jumpDigit, jumpIndexMap, jumpLabel, MOD_HOLD_DELAY_MS, type BotFolderNode } from "./sidejump.ts";
 import { environmentsAction } from "./envaction.ts";
@@ -29,7 +30,8 @@ import {
 } from "./api.ts";
 import { Chat, EXPLAIN, PICK_SEND, PICK_TOGGLE, type CardRef } from "./Chat.tsx";
 import { clip } from "../shared/text/clip.ts";
-import { keepMessage, messageBody, takeBackSent } from "./imagerefs.ts";
+import { keepMessage, takeBackSent } from "./imagerefs.ts";
+import { holdsParagraph } from "./draftmerge.ts";
 import { DROP_QUOTE, QUOTE_MSG, QUOTE_SELECTION } from "./quote.ts";
 import { changesFold, chatOf as storedChat, endSync, finishSync, hasChat, liveEvent, loadedChats, loadedVersion, olderOf, onOverCap, setChat as storeChat, setOlder, startSync, updateChat, versionOf } from "./eventstore.ts";
 import { chatLoadError, chatsToTrim, newerVersion, openChatToLoad, prependPage, reloadOnReconnect, trimChat } from "./chatload.ts";
@@ -152,6 +154,7 @@ import { DONE_WINDOWS, GROUPINGS, ORDER_FIELDS, TODOS_DISPLAY, TODOS_GROUP, TODO
 import { FolderPick, SideSort } from "./SideSort.tsx";
 import { SessionMenu } from "./SessionMenu.tsx";
 import { isUnread, newsAt } from "./unread.ts";
+import { projectOf } from "./projects.ts";
 import { DEFAULT_SIDEBAR, NO_FOLDER, addFolder, moveToFolder, sectionize, sidebarEntries, sidebarOf, updateProject, withGroupProjects } from "./sidesort.ts";
 import { Badge as InboxBadge, INBOX_EVENT, InboxList, InboxNoSession, InboxThreadPane, inboxOpensChannels, useInbox } from "./InboxPage.tsx";
 import { SendingToast, UndoSendRow } from "./SendTiming.tsx";
@@ -186,6 +189,7 @@ import { history as undoHistory, isMuted, quote, record, recordCant, samePick, u
 import { startChatWithUndo } from "./undoapi.ts";
 import { drawerShown, readHidden, setHidden, SIDE_HIDDEN_KEY, SIDE_ROW_NAME, SIDE_ROWS, SIDEBAR_GROUP_ROWS, type SideRow } from "./sidehide.ts";
 import { canResume, canStop, KeptUnsent, patches, renameTitle, TaskActions, useOptimisticEvents, useOptimisticTasks } from "./optimistic.ts";
+import { unreadSent } from "./outbox.ts";
 import { setTasks, useSharedList, useTaskList } from "./taskstore.ts";
 import { isEndedBot, TaskRow, WORKING_HEAD, type RowActions } from "./TaskRow.tsx";
 import { useStableHandlers } from "./stable.ts";
@@ -688,8 +692,11 @@ export function App() {
   // Starts still sending or recovering (their project and schedule): a reload now puts the draft back under New task, not under a task that
   // may never exist (keepDraft, #2976).
   const starting = useRef(new Map<string, PendingStart>());
-  const takeDraft = useCallback((draft: Draft) => {
-    setWaiting((list) => list.filter((d) => d !== draft));
+  const takeDraft = useCallback((taken: Draft | null, parked: Draft | null) => {
+    setWaiting((list) => {
+      const rest = list.filter((d) => d !== taken);
+      return parked ? [parked, ...rest] : rest;
+    });
   }, []);
   // Report a bug (web/BugReport.tsx): open with its picture, taken before the dialog shows.
   const [report, setReport] = useState<ReportOpen | null>(null);
@@ -2214,6 +2221,9 @@ export function App() {
       const copied = evs.slice(0, at).filter((e) => !("local" in e && e.local));
       keepMessage(id, ev.text);
       storeChat(id, copied);
+      // The service puts the fork into this chat's project (POST /fork): its row shows there at once.
+      const project = from.channel ? null : projectOf(sidebarRef.current, from);
+      if (project) setSidebarSort((x) => ({ ...x, taskProjects: { ...x.taskProjects, [id]: project } }));
       setSelected(id);
       flash(tr("Forked into a new chat"), { undo: true });
       let made: Promise<unknown> = Promise.resolve();
@@ -2739,9 +2749,11 @@ export function App() {
   useEffect(() => {
     if (!loaded || !setupLoaded) return;
     const ids = new Set(limited.map((t) => t.id));
-    const seen = limitSeen.current;
+    // After a reload the hits from before it are in the browser's storage: they are not new.
+    const seen = limitSeen.current ?? readLimitSeen(store.get("limitSeen"));
     limitSeen.current = ids;
-    if (![...ids].some((id) => !seen?.has(id))) return;
+    store.set("limitSeen", JSON.stringify([...ids]));
+    if (!hasNewLimit(ids, seen)) return;
     // Server mode switches the account by itself at a limit: a short notice, never a window that opens on its own.
     // No model connected at all (#1361): no usage limit to wait for, the same words as the chat's banner.
     if (server && limited.every((t) => t.limitNoModel)) flash(tr("No AI model is connected yet · ⇧A connect a model"));
@@ -4237,7 +4249,7 @@ export function App() {
     try {
       const k = `draft:${taskId}`;
       const now = localStorage.getItem(k)?.trim();
-      if (!now?.includes(t)) localStorage.setItem(k, now ? `${t}\n\n${now}` : t);
+      if (!holdsParagraph(now ?? "", t)) localStorage.setItem(k, now ? `${t}\n\n${now}` : t);
     } catch {
       // storage blocked
     }
@@ -4251,7 +4263,7 @@ export function App() {
   const recordSent = useCallback(
     (taskId: string, text: string, what: string) =>
       record(what, async () => {
-        const ev = [...(storedChat(taskId) ?? [])].reverse().find((e): e is Extract<ChatEvent, { kind: "user" }> => e.kind === "user" && !!(e as { queued?: boolean }).queued && messageBody(e.text).trim() === text.trim());
+        const ev = unreadSent((storedChat(taskId) ?? []).filter((e) => e.kind === "user"), text);
         if (!ev) throw new Error(tr("The agent already read it."));
         await patchNowRef.current(taskId, ev.id, { hidden: "cancelled" }, () => api.cancelQueued(taskId, ev.id));
         takeBackSent(taskId, ev.text);
@@ -8501,7 +8513,7 @@ export function App() {
       ),
     openSide: (id: string) => setSelected(id),
     newSide: () => void newSideChat(),
-    closeSide: (t: Task) => (t.id === task?.id ? void archive() : void mutate(t.id, patches.archive(), () => api.action(t.id, "archive")).catch((e) => flash((e as Error).message))),
+    closeSide: (t: Task) => (t.id === task?.id ? void archive() : archiveSideChat(t)),
     expandBot: (view?: BentoViewKind, param?: string) => {
       setBotInitialView(view ? { view, param, nonce: Date.now() } : null);
       setPanel(true);
