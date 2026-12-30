@@ -2,7 +2,8 @@
 // columns each shows, the quick add, the simple checklist's sections and the sidebar's count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TODO_KEYS, keysReach, boardLaneIds, cleanWho, peopleLaneName, type Who, dueSections, forPeople, groupOpenCount, lanesFor, myOpenCount, nextWho, othersShown, quickAddHow, shownFor, visibleGroupIds, mineGroupIds, todoStyleOf, whoShown, WHO } from './issues.ts';
+import fs from 'node:fs';
+import { TODO_KEYS, keysReach, selectionAfterRemoval, boardLaneIds, cleanWho, peopleLaneName, type Who, dueSections, forPeople, groupOpenCount, lanesFor, myOpenCount, nextWho, othersShown, quickAddHow, shownFor, visibleGroupIds, mineGroupIds, todoStyleOf, whoShown, WHO } from './issues.ts';
 
 const items = [
   { status: 'todo', assignee: 'me' },
@@ -54,6 +55,16 @@ test('the board columns per filter (no agents\' column); the quick add', () => {
   assert.equal(quickAddHow('mine', 'backlog'), 'me');
   assert.equal(quickAddHow('all', 'backlog'), 'backlog');
   assert.equal(quickAddHow('all', 'backlog', true), 'me', 'simple: a new to-do is always mine');
+});
+
+test('after Delete or X, J moves on to the to-do after the removed one', () => {
+  const keys = ['a', 'b', 'c', 'd'];
+  assert.equal(selectionAfterRemoval(keys, 'c'), 'b');
+  assert.equal(selectionAfterRemoval(keys, 'a'), null);
+  assert.equal(selectionAfterRemoval(keys, 'd'), 'c');
+  assert.equal(selectionAfterRemoval(keys, 'gone'), null);
+  const src = fs.readFileSync(new URL('./Issues.tsx', import.meta.url), 'utf8');
+  assert.equal(src.match(/setSel\(\(cur\) => \(cur === i\.id \? selectionAfterRemoval\(orderRef\.current, i\.id\) : cur\)\)/g)?.length, 2, 'Delete and X both move the selection back one row');
 });
 
 test('the style: simple by default, advanced only when picked', () => {

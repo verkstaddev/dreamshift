@@ -148,6 +148,13 @@ export const TODO_KEYS = ['Enter', 'x', 'a', 's', 'p', 'm', 'Backspace', 'Delete
  *  that a search or a filter hides. */
 export const keysReach = (sel: string, order: string[], open: string | null) => sel === open || order.includes(sel);
 
+/** After the selected row leaves the list (Delete, or X once it moves to Done), select the row before it so the next J
+ *  moves on to the row that followed it, not the top. */
+export function selectionAfterRemoval(keys: readonly string[], selected: string | null): string | null {
+  const i = selected === null ? -1 : keys.indexOf(selected);
+  return i > 0 ? keys[i - 1] : null;
+}
+
 /** Simple mode shows who does a to-do only when one on screen is someone else's. */
 export const othersShown = (items: { assignee: string | null }[], me: string) => items.some((i) => !!i.assignee && i.assignee !== me);
 

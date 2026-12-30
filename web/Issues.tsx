@@ -64,7 +64,7 @@ const store = {
 export { TODOS_WHO, TODOS_ORDER, TODOS_GROUP, TODOS_DISPLAY } from "./issues.ts";
 export { PriorityIcon } from "./PriorityIcon.tsx";
 import { PriorityIcon } from "./PriorityIcon.tsx";
-import { TODOS_WHO, TODOS_ORDER, TODOS_GROUP, TODOS_DISPLAY, TODO_KEYS, keysReach, blockState, byIdOf, nextStatus, waitsFor, type Blocking } from "./issues.ts";
+import { TODOS_WHO, TODOS_ORDER, TODOS_GROUP, TODOS_DISPLAY, TODO_KEYS, keysReach, selectionAfterRemoval, blockState, byIdOf, nextStatus, waitsFor, type Blocking } from "./issues.ts";
 import { BlockedBy, WaitChip } from "./IssueBlockers.tsx";
 
 /** The service says the person's settings changed (web/App.tsx sends it). */
@@ -299,6 +299,7 @@ export function IssuesPage({ tasks, tasksLoaded = true, multi, onOpenTask, remov
   const [orderOpen, setOrderOpen] = useState(false);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const orderRef = useRef<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   /** Board columns folded to a thin strip (this device), e.g. Done: a lane's id, or `<grouping>:<key>` for the others. */
   const [shutLanes, setShutLanes] = useState<string[]>(() => (store.get("issues:folded") ?? "").split(",").filter(Boolean));
@@ -405,7 +406,10 @@ export function IssuesPage({ tasks, tasksLoaded = true, multi, onOpenTask, remov
       const closed = i.status === "done" || i.status === "canceled";
       if (!closed) {
         setJustDone((j) => [...j, i.id]);
-        setTimeout(() => setJustDone((j) => j.filter((x) => x !== i.id)), 3000);
+        setTimeout(() => {
+          setJustDone((j) => j.filter((x) => x !== i.id));
+          setSel((cur) => (cur === i.id ? selectionAfterRemoval(orderRef.current, i.id) : cur));
+        }, 3000);
       }
       void edit(i, { status: closed ? "todo" : "done" });
     },
@@ -415,6 +419,7 @@ export function IssuesPage({ tasks, tasksLoaded = true, multi, onOpenTask, remov
   const remove = useCallback(
     (i: Issue) => {
       setData((d) => (d ? { ...d, issues: d.issues.filter((x) => x.id !== i.id) } : d));
+      setSel((cur) => (cur === i.id ? selectionAfterRemoval(orderRef.current, i.id) : cur));
       if (open === i.id) setOpen(null);
       undoable(tr("Deleted “{text}”", { text: clip(i.text, 40) }), () => api.deleteIssue(i.id), () => api.restoreIssue(i).then(reloadTodos)).then(
         () => flash(tr("Deleted “{text}”", { text: clip(i.text, 40) }), { undo: true }),
@@ -567,6 +572,7 @@ export function IssuesPage({ tasks, tasksLoaded = true, multi, onOpenTask, remov
     if (view === "board") return uniqueOrder(cols.flatMap((c) => (shutLanes.includes(`${boardBy}:${c.id}`) ? [] : c.items)).map((i) => i.id));
     return uniqueOrder(sections.flatMap((s) => (folded[`${listBy}:${s.id}`] ? [] : s.items)).map((i) => i.id));
   }, [simple, simpleSecs, simpleDone, doneShut, view, lanesBoard, lanes, doneShown, cols, shutLanes, boardBy, sections, folded, shownLanes, listBy]);
+  orderRef.current = order;
   const byId = useCallback((id: string | null) => (id ? data?.issues.find((x) => x.id === id) : undefined), [data]);
   const current = byId(open);
 
