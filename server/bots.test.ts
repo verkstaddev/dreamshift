@@ -286,6 +286,20 @@ test('runJobNow: Run now wakes a Bot at once, skips the gate, keeps the schedule
   assert.match(runJobNow(t.id, 'r1') ?? '', /busy/);
 });
 
+test('runJobNow: starts after an error, a Stop or in Later; still refuses a usage-limit wait', () => {
+  const job = () => ({ jobs: [{ id: 'r1', cron: '0 9 * * *', prompt: 'x', nextRunAt: Date.now() + 3_600_000, fresh: true }] });
+  for (const pending of ['error', 'stopped', null] as const) {
+    const t = store.createTask({ prompt: 'p', cwd: dir, model: 'sonnet' });
+    store.updateTask(t.id, { status: 'input', pending, ...(pending === null ? { remindAt: Date.now() + 3_600_000 } : {}), workflow: job() });
+    assert.equal(runJobNow(t.id, 'r1'), null, `starts with pending ${String(pending)}`);
+    assert.ok(store.getTask(t.id)!.freshRun, `the run started with pending ${String(pending)}`);
+  }
+  const limit = store.createTask({ prompt: 'p', cwd: dir, model: 'sonnet' });
+  store.updateTask(limit.id, { status: 'input', pending: 'limit', workflow: job() });
+  assert.match(runJobNow(limit.id, 'r1') ?? '', /busy/);
+  assert.ok(!store.getTask(limit.id)!.freshRun, 'a usage-limit wait still refuses');
+});
+
 test('botFrom: team, manager and notify; botNote tells the agent its team and manager', () => {
   const b = bots.botFrom({ name: 'T', job: 'j', team: ['Janik', 'janik'], manager: 'janik', notify: 'manager' }, null, 'tteam1');
   if ('error' in b) throw new Error(b.error);
