@@ -29,6 +29,7 @@ const api = http.createServer((req, res) => {
   req.on('end', () => {
     const m = /^\/bot([^/]+)\/(\w+)$/.exec(req.url ?? '');
     const send = (j: unknown) => res.end(JSON.stringify(j));
+    if (req.url?.startsWith('/file/bot')) return void res.end('round video bytes');
     if (!m || m[1] !== TOKEN) return (res.statusCode = 401), send({ ok: false, description: 'Unauthorized' });
     // A file comes as a multipart form: its name is enough here.
     const file = /^multipart\//.test(req.headers['content-type'] ?? '') ? (/filename="([^"]+)"/.exec(raw)?.[1] ?? '') : null;
@@ -37,6 +38,7 @@ const api = http.createServer((req, res) => {
     const no = m[2] === 'sendPhoto' && file ? refusedPhotos.get(file) : undefined;
     if (no) return (res.statusCode = no.status), send({ ok: false, error_code: no.status, description: no.description });
     if (m[2] === 'getMe') return send({ ok: true, result: { id: 42, username: 'test_bot' } });
+    if (m[2] === 'getFile') return send({ ok: true, result: { file_path: 'round/video.mp4' } });
     if (m[2] === 'getUpdates') {
       const ups = queue;
       queue = [];
@@ -109,6 +111,16 @@ test('a file over 20 MB is said so, and its caption still counts', async () => {
   queue.push(big);
   const sent = (re: RegExp) => calls.some((c) => c.method === 'sendMessage' && re.test(String(c.body.text)));
   await until('both replies sent', () => sent(/up to 20 MB/) && sent(/fresh chat/), 3000);
+});
+
+test('a round video note reaches the agent like a normal video', async () => {
+  const round = msg(1001, '');
+  Object.assign(round.message, { text: undefined, video_note: { file_id: 'vn1', file_size: 1234 } });
+  const id = round.message.message_id;
+  queue.push(round);
+  const uploads = path.join(dir, 'data', 'uploads');
+  const saved = () => fs.existsSync(uploads) && (fs.readdirSync(uploads, { recursive: true }) as string[]).some((f) => String(f).endsWith(`telegram-${id}.mp4`));
+  await until('round video saved', saved, 3000);
 });
 
 const upload = (name: string) => {

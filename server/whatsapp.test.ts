@@ -250,6 +250,7 @@ function fakeBaileys(me: string) {
   const mock = {
     useMultiFileAuthState: async () => ({ state: { creds: {}, keys: {} }, saveCreds: async () => {} }),
     fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1] }),
+    downloadMediaMessage: async () => Buffer.from('round-video'),
     makeWASocket: () => ({
       user: { id: `${me}:7@s.whatsapp.net` },
       ev: { on: (name: string, fn: (u: unknown) => void) => void (handlers[name] = fn) },
@@ -275,6 +276,29 @@ test('quotedText: replies sent as a voice note, photo, video, file or sticker ke
   assert.equal(wa.quotedText({ stickerMessage: { contextInfo: { quotedMessage: { conversation: 'Done!' } } } }), 'Done!');
   assert.equal(wa.quotedText({ audioMessage: { contextInfo: { quotedMessage: { imageMessage: {} } } } }), undefined);
   assert.equal(wa.quotedText({ conversation: 'hello' }), undefined);
+});
+
+test('a round video note (ptvMessage) reaches the agent like a normal video', async () => {
+  wa.setAllow({ person: 'kira', actor: { kind: 'person', person: 'kira' } }, ['+1 555 0111']);
+  const fake = fakeBaileys('15550188');
+  wa.setBaileysForTest(fake.mock as never);
+  try {
+    const linking = wa.link('kira');
+    await until('the socket listens', () => fake.handlers['connection.update']);
+    fake.handlers['connection.update']({ qr: 'qr-data' });
+    await linking;
+    fake.handlers['connection.update']({ connection: 'open' });
+    fake.handlers['messages.upsert']({
+      type: 'notify',
+      messages: [{ key: { id: 'roundmsg1', remoteJid: '15550111@s.whatsapp.net', fromMe: false }, message: { ptvMessage: { mimetype: 'video/mp4', fileLength: 1234 } }, messageTimestamp: Math.floor(Date.now() / 1000) }],
+    });
+    const uploads = path.join(dir, 'data', 'uploads');
+    const saved = () => fs.existsSync(uploads) && (fs.readdirSync(uploads, { recursive: true }) as string[]).some((f) => String(f).endsWith('-wa-whatsapp.mp4'));
+    await until('round video saved', saved, 3000);
+  } finally {
+    await wa.unlink('kira');
+    wa.setBaileysForTest(null);
+  }
 });
 
 test('the own WhatsApp number is refused as the linked one', async () => {

@@ -581,8 +581,11 @@ function inner(m: WAMessage['message']): NonNullable<WAMessage['message']> | nul
   return x;
 }
 
+type RoundVideo = { caption?: string | null; mimetype?: string | null; fileLength?: number | string | null; fileName?: string | null };
+const roundVideo = (msg: NonNullable<WAMessage['message']> | null | undefined): RoundVideo | undefined => (msg as { ptvMessage?: RoundVideo } | null | undefined)?.ptvMessage;
+
 const messageText = (msg: NonNullable<WAMessage['message']> | null) =>
-  (msg?.conversation ?? msg?.extendedTextMessage?.text ?? msg?.imageMessage?.caption ?? msg?.videoMessage?.caption ?? msg?.documentMessage?.caption ?? '').trim();
+  (msg?.conversation ?? msg?.extendedTextMessage?.text ?? msg?.imageMessage?.caption ?? msg?.videoMessage?.caption ?? roundVideo(msg)?.caption ?? msg?.documentMessage?.caption ?? '').trim();
 
 /** The text of the message a WhatsApp reply quotes: text replies and replies sent as a voice note, photo, video, file or sticker. */
 export function quotedText(raw: WAMessage['message']): string | undefined {
@@ -651,7 +654,7 @@ async function incoming(person: string | null, sock: Socket, m: WAMessage, told:
   const quoted = quotedText(m.message);
   let audio: Buffer | undefined;
   const files: string[] = [];
-  const media = msg.audioMessage ?? msg.imageMessage ?? msg.videoMessage ?? msg.documentMessage ?? msg.stickerMessage;
+  const media = msg.audioMessage ?? msg.imageMessage ?? msg.videoMessage ?? roundVideo(msg) ?? msg.documentMessage ?? msg.stickerMessage;
   // A file that does not download (or is over maxFile, left on WhatsApp's servers) never takes the message and its
   // caption with it.
   let lost: InMsg['lostFile'] = overMaxFile(whatsappChannel, Number((media as { fileLength?: unknown } | undefined)?.fileLength ?? 0)) ? 'big' : false;
