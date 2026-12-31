@@ -408,6 +408,18 @@ test('Claude Code: a message taken back with Esc or a rewind is left out, with i
   assert.equal(r.meta.title, 'Make the button green')
 })
 
+test('Claude Code: a taken-back first message with no parent entry (parentUuid null) is left out too', () => {
+  const e = (uuid, type, content) => j({ type, uuid, parentUuid: null, entrypoint: 'cli', cwd: '/x', message: { role: type, content } })
+  const r = readClaude([
+    e('a', 'user', 'Make the buton green'),
+    e('b', 'assistant', 'Sure.'),
+    e('c', 'user', 'Make the button green'),
+    e('d', 'assistant', 'Done.'),
+  ], 'x')
+  assert.deepEqual(r.messages.map((m) => m.text), ['Make the button green', 'Done.'])
+  assert.equal(r.meta.title, 'Make the button green')
+})
+
 test('Claude Code: the desktop app\'s reminders in front of a message are cut off and the person\'s words stay; its own notes are left out', () => {
   const reminder = { type: 'text', text: '<system-reminder>\nLinked sessions now: none.\n</system-reminder>' }
   const u = (text) => j({ type: 'user', entrypoint: 'claude-desktop', cwd: '/x', message: { role: 'user', content: [reminder, reminder, { type: 'text', text }] } })

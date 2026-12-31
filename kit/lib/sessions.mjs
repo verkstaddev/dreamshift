@@ -159,8 +159,9 @@ export function readClaude(lines, id) {
     if (role === 'assistant' && prev?.role === 'assistant') prev.text += `\n\n${text}`
     else {
       // A message taken back (Esc right after sending it, a rewind) stays in the file. The one sent instead follows the
-      // same entry: the first one and its answers are no longer part of the chat.
-      if (role === 'user' && e.parentUuid) {
+      // same entry: the first one and its answers are no longer part of the chat. A chat's first message follows the
+      // null entry.
+      if (role === 'user' && e.parentUuid !== undefined) {
         messages.length = Math.min(messages.length, sent.get(e.parentUuid) ?? Infinity)
         sent.set(e.parentUuid, messages.length)
       }
