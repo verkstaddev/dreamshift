@@ -1,6 +1,6 @@
 # Fix branch queue
 
-Updated: round 49, 2026-12-31.
+Updated: round 50, 2026-12-31.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
@@ -21,8 +21,8 @@ Ordered fix branches (17):
 12. `fix/backup-restore-example` - #7692
 13. `fix/devserver-stopped-port` - #9126
 14. `fix/compaction-reasoning` - #9115
-15. `fix/agentloop-parallel-tool-ids` - #9171
-16. `fix/round-video-messages` - #9172
-17. `fix/discord-forwarded-messages` - #9173
+15. `fix/kazakh-search-fold` - #9201
+16. `fix/phone-i18n-scan-paths` - #9192
+17. `fix/nonlatin-layout-shortcuts` - #9200
 
-Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121).
+Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173).
