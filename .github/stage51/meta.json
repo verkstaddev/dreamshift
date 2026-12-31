@@ -1,0 +1,29 @@
+{
+ "fix/acp-version-prerelease": {
+  "an": "Auzzy",
+  "ae": "auzzybuilds@users.noreply.github.com",
+  "ad": "1798742682 +0000",
+  "cn": "Auzzy",
+  "ce": "auzzybuilds@users.noreply.github.com",
+  "cd": "1798742682 +0000",
+  "msg": "ACP pins: order prereleases below the final release and ignore build metadata"
+ },
+ "fix/sessions-root-takeback": {
+  "an": "Auzzy",
+  "ae": "auzzybuilds@users.noreply.github.com",
+  "ad": "1798742683 +0000",
+  "cn": "Auzzy",
+  "ce": "auzzybuilds@users.noreply.github.com",
+  "cd": "1798742683 +0000",
+  "msg": "Bring in chats: drop a taken-back first Claude Code message with parentUuid null"
+ },
+ "fix/license-expr-parens": {
+  "an": "Auzzy",
+  "ae": "auzzybuilds@users.noreply.github.com",
+  "ad": "1798742683 +0000",
+  "cn": "Auzzy",
+  "ce": "auzzybuilds@users.noreply.github.com",
+  "cd": "1798742683 +0000",
+  "msg": "License check: respect parentheses and precedence in SPDX expressions"
+ }
+}
