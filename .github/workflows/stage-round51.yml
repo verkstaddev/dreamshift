@@ -1,0 +1,37 @@
+name: stage-round51
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branches
+        run: |
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch origin 'refs/heads/stage-base-51:refs/remotes/base/stage-base-51'
+          export BASE=$(git rev-parse refs/remotes/base/stage-base-51)
+          mkdir -p /tmp/special51
+          cp .github/stage51/meta.json .github/stage51/fix_*.patch /tmp/special51/
+          for p in /tmp/special51/*.patch; do [ -z "$(tail -c 1 "$p")" ] || printf '\n' >> "$p"; done
+          git fetch https://github.com/verkstaddev/dreamshift.git 'refs/heads/fix/*:refs/remotes/fork/fix/*'
+          for b in fix/suite-load-races fix/wsl-local-caller-error fix/gate-job-timezone fix/reminder-unicode-digits fix/codex-stop-hang fix/undo-done-date fix/shellwords-cd-git-options fix/loop-followups-on-error fix/todo-j-after-remove fix/restart-unread fix/schedule-end-time fix/backup-restore-example fix/devserver-stopped-port fix/compaction-reasoning fix/phone-i18n-scan-paths fix/nonlatin-layout-shortcuts; do
+            git checkout -q -B "$b" "refs/remotes/fork/fix/${b#fix/}"
+            git rebase -q "$BASE"
+          done
+          python3 - <<'PY'
+          import json, subprocess, os
+          base = os.environ['BASE']
+          meta = json.load(open('/tmp/special51/meta.json'))
+          for b, m in meta.items():
+              p = '/tmp/special51/' + b.replace('/', '_') + '.patch'
+              subprocess.check_call(['git', 'checkout', '-q', '-B', b, base])
+              subprocess.check_call(['git', 'apply', '--index', p])
+              env = dict(os.environ, GIT_AUTHOR_NAME=m['an'], GIT_AUTHOR_EMAIL=m['ae'], GIT_AUTHOR_DATE=m['ad'], GIT_COMMITTER_NAME=m['cn'], GIT_COMMITTER_EMAIL=m['ce'], GIT_COMMITTER_DATE=m['cd'])
+              subprocess.check_call(['git', 'commit', '-q', '-m', m['msg']], env=env)
+          PY
+          git push --force origin fix/suite-load-races fix/wsl-local-caller-error fix/gate-job-timezone fix/reminder-unicode-digits fix/codex-stop-hang fix/undo-done-date fix/shellwords-cd-git-options fix/loop-followups-on-error fix/todo-j-after-remove fix/restart-unread fix/schedule-end-time fix/backup-restore-example fix/devserver-stopped-port fix/compaction-reasoning fix/phone-i18n-scan-paths fix/nonlatin-layout-shortcuts fix/acp-version-prerelease fix/sessions-root-takeback fix/license-expr-parens
