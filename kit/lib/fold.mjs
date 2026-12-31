@@ -5,9 +5,10 @@
 // instead (ASCII only). Pure, no dependencies. Offsets are UTF-16 units.
 
 /** Letters that do not come apart under NFD, the final sigma, the apostrophes ’ (what a phone keyboard types) and ʼ,
- *  the Lao and Thai letters that keyboards also type as two (ຳ ໜ ໝ ำ), and the Arabic-script letters that Arabic,
+ *  the Lao and Thai letters that keyboards also type as two (ຳ ໜ ໝ ำ), the Arabic-script letters that Arabic,
  *  Persian and Urdu keyboards type differently (Persian ی and Arabic ى as Arabic ي, Persian ک as Arabic ك, ة and Urdu
- *  ہ and ۃ as ه). Both cases of a letter, so the order with lower case does not matter. */
+ *  ہ and ۃ as ه), and the eight Kazakh letters as the Russian letters a keyboard without them types (ә as а, ғ as г,
+ *  қ as к, ң as н, ө as о, ұ and ү as у, һ as х). Both cases of a letter, so the order with lower case does not matter. */
 const SPECIAL = {
   ß: 'ss', ẞ: 'ss', æ: 'ae', Æ: 'ae', œ: 'oe', Œ: 'oe', ø: 'o', Ø: 'o', ł: 'l', Ł: 'l',
   đ: 'd', Đ: 'd', ð: 'd', Ð: 'd', þ: 'th', Þ: 'th', ı: 'i', İ: 'i', ς: 'σ',
@@ -15,6 +16,11 @@ const SPECIAL = {
   '\u0eb3': '\u0ecd\u0eb2', '\u0edc': '\u0eab\u0e99', '\u0edd': '\u0eab\u0ea1', '\u0e33': '\u0e4d\u0e32',
   '\u06cc': '\u064a', '\u0649': '\u064a', '\u06a9': '\u0643', '\u0629': '\u0647',
   '\u06c1': '\u0647', '\u06c3': '\u0647',
+  // The eight Kazakh letters, each case, as the Russian letter a keyboard without it types.
+  '\u04d8': '\u0430', '\u04d9': '\u0430', '\u0492': '\u0433', '\u0493': '\u0433',
+  '\u049a': '\u043a', '\u049b': '\u043a', '\u04a2': '\u043d', '\u04a3': '\u043d',
+  '\u04e8': '\u043e', '\u04e9': '\u043e', '\u04b0': '\u0443', '\u04b1': '\u0443',
+  '\u04ae': '\u0443', '\u04af': '\u0443', '\u04ba': '\u0445', '\u04bb': '\u0445',
 }
 
 /** Lao and Thai "am" with a tone mark (ນ້ຳ, น้ำ): the ring and the tone look the same in either order; the tone first. */
@@ -137,7 +143,8 @@ const SLOW = /[^\x00-\x7f]|[\t-\r]/gu
 
 /** Case- and accent-insensitive form: NFKD without accents (full-width and half-width forms as their plain letter),
  *  ß→ss, æ→ae, œ→oe, ø→o, ł→l, đ/ð→d, þ→th, ı/İ→i, ’/ʼ→', digits of every script as 0–9, invisible format
- *  characters and the tatweel dropped, the Arabic-script pairs ی/ى→ي, ک→ك, ة/ہ/ۃ→ه, lower case, every whitespace a plain
+ *  characters and the tatweel dropped, the Arabic-script pairs ی/ى→ي, ک→ك, ة/ہ/ۃ→ه, Kazakh ә ғ қ ң ө ұ ү һ as а г к н о у у х,
+ *  lower case, every whitespace a plain
  *  space. Compare only folded text with folded text. */
 export const fold = (s) => (GROUPED.test(s) ? foldMap(s).text : toneFirst(s).replace(SLOW, foldChar).toLowerCase())
 
