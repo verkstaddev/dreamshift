@@ -36,13 +36,50 @@ export const EXCEPTIONS = [
   },
 ]
 
-/** True when an SPDX expression ("MIT", "(MPL-2.0 OR Apache-2.0)", "MIT AND Zlib") is allowed. */
+/** True when an SPDX expression ("MIT", "(MPL-2.0 OR Apache-2.0)", "MIT AND Zlib") is allowed. Malformed expressions are false. */
 export function allowedExpr(expr) {
-  const s = String(expr || '').trim().replace(/^\((.*)\)$/, '$1').trim()
-  if (!s) return false
-  if (/\bOR\b/.test(s)) return s.split(/\s+OR\s+/).some(allowedExpr)
-  if (/\bAND\b/.test(s)) return s.split(/\s+AND\s+/).every(allowedExpr)
-  return ALLOWED.has(s.replace(/^\((.*)\)$/, '$1'))
+  const tokens = String(expr || '').match(/\(|\)|[^\s()]+/g) || []
+  let at = 0
+  let bad = false
+  const or = () => {
+    let ok = and()
+    while (tokens[at] === 'OR') {
+      at++
+      const right = and()
+      ok = ok || right
+    }
+    return ok
+  }
+  const and = () => {
+    let ok = atom()
+    while (tokens[at] === 'AND') {
+      at++
+      const right = atom()
+      ok = ok && right
+    }
+    return ok
+  }
+  const atom = () => {
+    if (tokens[at] === '(') {
+      at++
+      const ok = or()
+      if (tokens[at] !== ')') {
+        bad = true
+        return false
+      }
+      at++
+      return ok
+    }
+    const t = tokens[at]
+    if (!t || t === ')' || t === 'AND' || t === 'OR') {
+      bad = true
+      return false
+    }
+    at++
+    return ALLOWED.has(t)
+  }
+  const ok = or()
+  return ok && !bad && at === tokens.length
 }
 
 const matches = (pattern, name) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern)
