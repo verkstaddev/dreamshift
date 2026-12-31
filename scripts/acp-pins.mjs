@@ -21,16 +21,29 @@ const REGISTRY = 'agentclientprotocol/registry';
 const TARGETS = ['linux-x86_64', 'linux-aarch64'];
 const DAY = 86_400_000;
 
-/** -1, 0 or 1: numeric parts compared as numbers (3000.18.13 > 3000.18.2, 2026.12.23 > 2026.12.04). */
+/** -1, 0 or 1: a SemVer order (3000.18.13 > 3000.18.2, 1.0.0 > 1.0.0-rc.1, 1.0.0+build.1 = 1.0.0). */
 export function compareVersions(a, b) {
-  const pa = String(a).split(/[.+-]/);
-  const pb = String(b).split(/[.+-]/);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? '0';
-    const y = pb[i] ?? '0';
-    const nx = /^\d+$/.test(x) ? Number(x) : NaN;
-    const ny = /^\d+$/.test(y) ? Number(y) : NaN;
-    const c = Number.isNaN(nx) || Number.isNaN(ny) ? x.localeCompare(y) : nx - ny;
+  const ver = (v) => {
+    const s = String(v).split('+')[0];
+    const dash = s.indexOf('-');
+    return dash < 0 ? { core: s.split('.'), pre: [] } : { core: s.slice(0, dash).split('.'), pre: s.slice(dash + 1).split('.') };
+  };
+  const pa = ver(a);
+  const pb = ver(b);
+  for (let i = 0; i < Math.max(pa.core.length, pb.core.length); i++) {
+    const x = pa.core[i] ?? '0';
+    const y = pb.core[i] ?? '0';
+    const c = /^\d+$/.test(x) && /^\d+$/.test(y) ? Number(x) - Number(y) : x.localeCompare(y);
+    if (c) return c < 0 ? -1 : 1;
+  }
+  if (!pa.pre.length || !pb.pre.length) return pa.pre.length === pb.pre.length ? 0 : pa.pre.length ? -1 : 1;
+  for (let i = 0; i < Math.max(pa.pre.length, pb.pre.length); i++) {
+    const x = pa.pre[i];
+    const y = pb.pre[i];
+    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
+    const xn = /^\d+$/.test(x);
+    const yn = /^\d+$/.test(y);
+    const c = xn && yn ? Number(x) - Number(y) : xn !== yn ? (xn ? -1 : 1) : x < y ? -1 : x > y ? 1 : 0;
     if (c) return c < 0 ? -1 : 1;
   }
   return 0;

@@ -17,6 +17,23 @@ test('versions compare by their numbers', () => {
   assert.equal(compareVersions('0.74.1', '0.72.0'), 1);
 });
 
+test('a prerelease sorts below its final release and build metadata is ignored', () => {
+  assert.equal(compareVersions('1.0.0-alpha.1', '1.0.0'), -1);
+  assert.equal(compareVersions('1.0.0', '1.0.0-rc.1'), 1);
+  assert.equal(compareVersions('1.0.0+build.1', '1.0.0'), 0);
+  assert.equal(compareVersions('1.0.0-alpha.2', '1.0.0-alpha.10'), -1);
+  assert.equal(compareVersions('1.0.0-alpha', '1.0.0-alpha.1'), -1);
+  assert.equal(compareVersions('1.0.0-beta.1', '1.0.0-alpha.9'), 1);
+  assert.equal(compareVersions('1.0.0-1', '1.0.0-alpha'), -1);
+});
+
+test('nextPin upgrades a prerelease pin to the final release and never moves back to a prerelease', async () => {
+  const pin = { version: '1.0.0-rc.1', published: '2026-12-01', binary: {}, cmd: 'goose' };
+  const listed = (v) => ({ date: '2026-12-20T00:00:00Z', entry: { version: v, distribution: { binary: { 'linux-x86_64': { archive: 'https://g/1.0.0', cmd: './goose' } } } } });
+  assert.equal((await nextPin('goose', pin, listed('1.0.0'), TODAY, look())).next.version, '1.0.0');
+  assert.match((await nextPin('goose', { ...pin, version: '1.0.0' }, listed('1.0.0-beta.1'), TODAY, look())).skip, /up to date/);
+});
+
 test('only a listing 3 days old counts, the newest of those', () => {
   const h = [
     { date: '2026-12-27T10:00:00Z', sha: 'new' },
