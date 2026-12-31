@@ -1,0 +1,39 @@
+diff --git a/kit/lib/sessions.mjs b/kit/lib/sessions.mjs
+index 0d58eb636..28147d667 100644
+--- a/kit/lib/sessions.mjs
++++ b/kit/lib/sessions.mjs
+@@ -159,8 +159,9 @@ export function readClaude(lines, id) {
+     if (role === 'assistant' && prev?.role === 'assistant') prev.text += `\n\n${text}`
+     else {
+       // A message taken back (Esc right after sending it, a rewind) stays in the file. The one sent instead follows the
+-      // same entry: the first one and its answers are no longer part of the chat.
+-      if (role === 'user' && e.parentUuid) {
++      // same entry: the first one and its answers are no longer part of the chat. A chat's first message follows the
++      // null entry.
++      if (role === 'user' && e.parentUuid !== undefined) {
+         messages.length = Math.min(messages.length, sent.get(e.parentUuid) ?? Infinity)
+         sent.set(e.parentUuid, messages.length)
+       }
+diff --git a/kit/test/sessions.test.mjs b/kit/test/sessions.test.mjs
+index e11536239..fcff5bb1a 100644
+--- a/kit/test/sessions.test.mjs
++++ b/kit/test/sessions.test.mjs
+@@ -408,6 +408,18 @@ test('Claude Code: a message taken back with Esc or a rewind is left out, with i
+   assert.equal(r.meta.title, 'Make the button green')
+ })
+ 
++test('Claude Code: a taken-back first message with no parent entry (parentUuid null) is left out too', () => {
++  const e = (uuid, type, content) => j({ type, uuid, parentUuid: null, entrypoint: 'cli', cwd: '/x', message: { role: type, content } })
++  const r = readClaude([
++    e('a', 'user', 'Make the buton green'),
++    e('b', 'assistant', 'Sure.'),
++    e('c', 'user', 'Make the button green'),
++    e('d', 'assistant', 'Done.'),
++  ], 'x')
++  assert.deepEqual(r.messages.map((m) => m.text), ['Make the button green', 'Done.'])
++  assert.equal(r.meta.title, 'Make the button green')
++})
++
+ test('Claude Code: the desktop app\'s reminders in front of a message are cut off and the person\'s words stay; its own notes are left out', () => {
+   const reminder = { type: 'text', text: '<system-reminder>\nLinked sessions now: none.\n</system-reminder>' }
+   const u = (text) => j({ type: 'user', entrypoint: 'claude-desktop', cwd: '/x', message: { role: 'user', content: [reminder, reminder, { type: 'text', text }] } })
