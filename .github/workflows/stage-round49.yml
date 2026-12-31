@@ -15,7 +15,7 @@ jobs:
           python3 - <<'PY'
           import base64, gzip, re, subprocess
           w = subprocess.check_output(['git', 'show', 'HEAD:.github/workflows/stage-round44.yml'], text=True)
-          w = w.replace('8kddhTy', '8kdhTy')
+          w = w.replace('8kdhTy', '8kddhTy')
           b = re.search(r"<<'B64'\n(.*?)\n\s+B64\n", w, re.S).group(1)
           data = gzip.decompress(base64.b64decode(''.join(l.strip() for l in b.splitlines())))
           open('/tmp/bundle/round49.bundle', 'wb').write(data)
