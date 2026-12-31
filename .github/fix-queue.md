@@ -1,6 +1,6 @@
 # Fix branch queue
 
-Updated: round 48, 2026-12-31.
+Updated: round 49, 2026-12-31.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
@@ -15,12 +15,14 @@ Ordered fix branches (17):
 6. `fix/undo-done-date` - #8924
 7. `fix/shellwords-cd-git-options` - #8973
 8. `fix/loop-followups-on-error` - #7869
-9. `fix/run-now-after-stop` - #4764
-10. `fix/todo-j-after-remove` - #8922
-11. `fix/restart-unread` - #7818
-12. `fix/schedule-end-time` - #7861
-13. `fix/backup-restore-example` - #7692
-14. `fix/homeip-url-login` - #9122
-15. `fix/phonepanel-link-trim` - #9121
-16. `fix/devserver-stopped-port` - #9126
-17. `fix/compaction-reasoning` - #9115
+9. `fix/todo-j-after-remove` - #8922
+10. `fix/restart-unread` - #7818
+11. `fix/schedule-end-time` - #7861
+12. `fix/backup-restore-example` - #7692
+13. `fix/devserver-stopped-port` - #9126
+14. `fix/compaction-reasoning` - #9115
+15. `fix/agentloop-parallel-tool-ids` - #9171
+16. `fix/round-video-messages` - #9172
+17. `fix/discord-forwarded-messages` - #9173
+
+Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121).
