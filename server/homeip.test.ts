@@ -35,6 +35,17 @@ test('a pasted proxy: a URL with a login, or IPRoyal\'s host:port:user:pass; any
   assert.equal(parseUpstream('not a proxy'), null);
 });
 
+test('a proxy URL with special characters in its login or a trailing slash is accepted and encoded once', () => {
+  assert.equal(parseUpstream('http://ann:p!ss@isp.example.com:12323'), 'http://ann:p%21ss@isp.example.com:12323');
+  assert.equal(parseUpstream('socks5://ann:p@ss@isp.example.com:1080'), 'socks5://ann:p%40ss@isp.example.com:1080');
+  assert.equal(parseUpstream('http://ann:p+a=s$s@isp.example.com:12323'), 'http://ann:p%2Ba%3Ds%24s@isp.example.com:12323');
+  assert.equal(parseUpstream('http://ann:s3cret@isp.example.com:12323/'), 'http://ann:s3cret@isp.example.com:12323');
+  assert.equal(parseUpstream('http://ann:p%40ss@isp.example.com:12323'), 'http://ann:p%40ss@isp.example.com:12323', 'no double encoding');
+  assert.equal(parseUpstream('socks5h://ann:p!ss@isp.example.com:1080'), 'socks5h://ann:p%21ss@isp.example.com:1080');
+  assert.equal(parseUpstream('http://ann:p!ss@isp.example.com:12323/some/path'), null);
+  assert.equal(parseUpstream('http://ann@isp.example.com:12323'), null, 'a login needs user and password');
+});
+
 test('a pasted proxy with ! in its login keeps working after it is saved', () => {
   const env = envOf();
   const up = parseUpstream('isp.example.com:12323:ann:p!ss');

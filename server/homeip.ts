@@ -16,8 +16,8 @@ import { askEvents, listTasks, patchEvent } from './store.ts';
 
 export const HOME_IP_PROVIDER = { name: 'IPRoyal', product: 'Static residential (ISP) proxy', url: 'https://iproyal.com/isp-proxies/' };
 
-/** A proxy address as people paste it: http(s) or socks5, host and port, and the login (URL-encoded where needed). */
-const UPSTREAM = /^(http|https|socks5|socks5h):\/\/([A-Za-z0-9._~%-]+:[A-Za-z0-9._~%-]+@)?[A-Za-z0-9.-]+:(\d{1,5})$/i;
+/** A proxy URL as people paste it: http(s) or socks5(s), host and port, and the optional login. */
+const UPSTREAM_SCHEMES = new Set(['http', 'https', 'socks5', 'socks5h']);
 const validPort = (p: string) => {
   const n = Number(p);
   return n >= 1 && n <= 65535;
@@ -26,15 +26,31 @@ const validPort = (p: string) => {
 /** URL-encoded login part, also escaping ! ' ( ) * (encodeURIComponent leaves them, the proxy check does not take them). */
 const encodeLogin = (part: string) => encodeURIComponent(part).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
+/** A login part of a pasted URL: encodes what is not allowed as is, keeps a %XX escape as typed (no double encoding). */
+const encodeUrlLogin = (part: string) => part.replace(/%[0-9A-Fa-f]{2}|[^A-Za-z0-9._~-]/g, (m) => (m[0] === '%' ? m : encodeLogin(m)));
+
+/** A pasted proxy URL: the login may hold unencoded special characters (split at the last @), and a trailing / is dropped. */
+function parseUrlUpstream(url: string): string | null {
+  const scheme = /^([a-z0-9]+):\/\/(.*)$/i.exec(url);
+  if (!scheme || !UPSTREAM_SCHEMES.has(scheme[1].toLowerCase())) return null;
+  const at = scheme[2].lastIndexOf('@');
+  const login = at === -1 ? null : scheme[2].slice(0, at);
+  const hostPort = /^([A-Za-z0-9.-]+):(\d{1,5})$/.exec(at === -1 ? scheme[2] : scheme[2].slice(at + 1));
+  if (!hostPort || !validPort(hostPort[2])) return null;
+  const base = `${scheme[1].toLowerCase()}://${hostPort[1]}:${hostPort[2]}`;
+  if (login === null) return base;
+  const colon = login.indexOf(':');
+  if (colon <= 0 || colon === login.length - 1 || /\s/.test(login)) return null;
+  return `${scheme[1].toLowerCase()}://${encodeUrlLogin(login.slice(0, colon))}:${encodeUrlLogin(login.slice(colon + 1))}@${hostPort[1]}:${hostPort[2]}`;
+}
+
 /** Cleans what was pasted: IPRoyal's "host:port:user:pass" form becomes a URL too. Null when it is no proxy. */
 export function parseUpstream(input: string): string | null {
   const s = String(input ?? '').trim();
   const four = /^([A-Za-z0-9.-]+):(\d{1,5}):([^:@\s]+):(\S+)$/.exec(s);
   if (four) return validPort(four[2]) ? `http://${encodeLogin(four[3])}:${encodeLogin(four[4])}@${four[1]}:${Number(four[2])}` : null;
-  const url = /^[a-z0-9]+:\/\//i.test(s) ? s : `http://${s}`;
-  const m = UPSTREAM.exec(url);
-  if (!m || !validPort(m[3])) return null;
-  return `${m[1].toLowerCase()}${url.slice(m[1].length)}`;
+  const url = (/^[a-z0-9]+:\/\//i.test(s) ? s : `http://${s}`).replace(/\/+$/, '');
+  return parseUrlUpstream(url);
 }
 
 /** host:port of an upstream, without the login. */
