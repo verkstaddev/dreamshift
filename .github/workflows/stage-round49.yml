@@ -1,0 +1,26 @@
+name: stage-round49
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branch bundle
+        run: |
+          mkdir -p /tmp/bundle
+          python3 - <<'PY'
+          import base64, gzip, re, subprocess
+          w = subprocess.check_output(['git', 'show', 'HEAD:.github/workflows/stage-round44.yml'], text=True)
+          w = w.replace('8kddhTy', '8kdhTy')
+          b = re.search(r"<<'B64'\n(.*?)\n\s+B64\n", w, re.S).group(1)
+          data = b''.join(base64.b64decode(l.strip()) for l in b.splitlines())
+          open('/tmp/bundle/round49.bundle', 'wb').write(gzip.decompress(data))
+          PY
+          git fetch https://github.com/dreamshiftdev/dreamshift.git a9b2a1838bb28541a21df8ea4411ad6accb716b7
+          git bundle verify /tmp/bundle/round49.bundle
+          git fetch /tmp/bundle/round49.bundle refs/heads/fix/agentloop-parallel-tool-ids:refs/heads/fix/agentloop-parallel-tool-ids refs/heads/fix/round-video-messages:refs/heads/fix/round-video-messages refs/heads/fix/discord-forwarded-messages:refs/heads/fix/discord-forwarded-messages refs/heads/fix/devserver-stopped-port:refs/heads/fix/devserver-stopped-port refs/heads/fix/compaction-reasoning:refs/heads/fix/compaction-reasoning
+          git push --force origin refs/heads/fix/agentloop-parallel-tool-ids:refs/heads/fix/agentloop-parallel-tool-ids refs/heads/fix/round-video-messages:refs/heads/fix/round-video-messages refs/heads/fix/discord-forwarded-messages:refs/heads/fix/discord-forwarded-messages refs/heads/fix/devserver-stopped-port:refs/heads/fix/devserver-stopped-port refs/heads/fix/compaction-reasoning:refs/heads/fix/compaction-reasoning
