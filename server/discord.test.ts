@@ -48,6 +48,7 @@ const api = http.createServer((req, res) => {
       res.end(j === undefined ? '' : JSON.stringify(j));
     };
     if (req.url === '/gone') return send(404);
+    if (req.url?.startsWith('/cdn/')) return void res.end('build log');
     if (auth !== `Bot ${TOKEN}`) return send(401, { message: '401: Unauthorized', code: 0 });
     if (route === '/users/@me') return send(200, { id: BOT_ID, username: 'taskdesk', bot: true });
     if (route === '/applications/@me') return send(200, { id: '500000000000000001' });
@@ -264,6 +265,16 @@ test('a user taken off the list gets nothing more, even when they wrote last', a
 test('the allowlist takes user ids only', () => {
   assert.throws(() => dc.setDiscordAllow(null, ['@ada']), /17 to 20 digits/);
   assert.deepEqual(dc.setDiscordAllow(null, [ADA, ` ${ADA} `]).allow, [ADA]);
+});
+
+test('a forwarded message reaches the agent with the forwarded text and its files', async () => {
+  dm(ADA, '', { message_snapshots: [{ message: { content: 'the build failed', attachments: [{ id: 'fa1', filename: 'build.log', size: 8, url: `http://127.0.0.1:${port}/cdn/build.log` }] } }] });
+  const chat = path.join(dir, 'data', 'whatsapp', 'local', 'chat');
+  const logged = () => fs.existsSync(chat) && fs.readdirSync(chat).some((f) => fs.readFileSync(path.join(chat, f), 'utf8').includes('Forwarded: the build failed'));
+  await until('forwarded message in the chat log', logged, 3000);
+  const uploads = path.join(dir, 'data', 'uploads');
+  const saved = fs.existsSync(uploads) && (fs.readdirSync(uploads, { recursive: true }) as string[]).some((f) => String(f).endsWith('-dc-build.log'));
+  assert.ok(saved, 'the forwarded file is saved like a normal attachment');
 });
 
 test('Disconnect forgets the token, who may write and open link codes', async () => {

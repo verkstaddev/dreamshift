@@ -253,7 +253,8 @@ async function waitUp(person: string | null) {
 
 type User = { id: string; username?: string; global_name?: string | null; bot?: boolean };
 type Attachment = { id: string; filename?: string; size?: number; url?: string; content_type?: string };
-type Message = { id: string; channel_id: string; guild_id?: string; author: User; mentions?: User[]; content?: string; flags?: number; attachments?: Attachment[]; referenced_message?: { content?: string } | null; type?: number; timestamp: string };
+type MessageSnapshot = { content?: string; attachments?: Attachment[] };
+type Message = { id: string; channel_id: string; guild_id?: string; author: User; mentions?: User[]; content?: string; flags?: number; attachments?: Attachment[]; referenced_message?: { content?: string } | null; message_snapshots?: { message?: MessageSnapshot }[]; type?: number; timestamp: string };
 type Interaction = { id: string; token: string; type: number; channel_id?: string; guild_id?: string; user?: User; member?: { user?: User }; data?: { name?: string; custom_id?: string }; message?: { id: string } };
 type Frame = { op: number; d?: unknown; s?: number | null; t?: string | null };
 
@@ -445,7 +446,12 @@ async function onMessage(person: string | null, token: string, msg: Message) {
   // Direct messages only (server messages are handled before the queue), from people (not bots, not the bot itself), normal messages and replies.
   if (msg.guild_id || msg.author?.bot || (msg.type !== undefined && msg.type !== 0 && msg.type !== 19)) return;
   const cfg = files.read(person);
-  const text = fromDiscord(msg.content ?? '', cfg.names).trim();
+  // A forward has empty content: its text and files are in the message snapshots.
+  const snaps = (msg.message_snapshots ?? []).map((s) => s.message).filter((s): s is MessageSnapshot => !!s);
+  const forward = !(msg.content ?? '').trim() && snaps.length > 0;
+  const snapText = snaps.map((s) => s.content ?? '').filter((t) => t.trim()).join('\n\n');
+  const own = fromDiscord(forward ? snapText : (msg.content ?? ''), cfg.names).trim();
+  const text = forward && own ? `Forwarded: ${own}` : own;
   const who = allowed(person, msg.author, text);
   if (who === 'no') {
     console.log(`[discord] ${keyOf(person)}: ignored a message from a user not on the allowlist`);
@@ -460,7 +466,7 @@ async function onMessage(person: string | null, token: string, msg: Message) {
   const got: string[] = [];
   // A file that cannot be loaded never takes the message and its text with it.
   let lost: InMsg['lostFile'] = false;
-  for (const a of msg.attachments ?? []) {
+  for (const a of [...(msg.attachments ?? []), ...snaps.flatMap((s) => s.attachments ?? [])]) {
     if (overMaxFile(discordChannel, a.size)) {
       lost = 'big';
       continue;
