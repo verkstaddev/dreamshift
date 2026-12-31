@@ -11,6 +11,7 @@ import { removeServiceDirs, req, startService } from './testservice.ts';
 import { devScript, devUnit, devUrl, listDevServers, parseLaunch, portAnswers, readLaunch, safeRel, shq, startDevServer, stopDevServer } from './devservers.ts';
 import { until } from './testuntil.ts';
 import { randomPort } from './testport.ts';
+import { devServerFor } from '../web/devservers.ts';
 
 test('parseLaunch reads the configurations', () => {
   const r = parseLaunch(JSON.stringify({
@@ -271,6 +272,32 @@ test('listDevServers does not report another chat’s running server as this cha
   } finally {
     await stopDevServer(a, 'web');
     await stopDevServer(b, 'web');
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('listDevServers keeps a stopped autoPort server on its last port, so its preview stays matched', { skip: process.platform === 'win32' }, async () => {
+  const port = randomPort();
+  const alt = port + 1;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'td-devstopped-'));
+  fs.mkdirSync(path.join(root, '.taskdesk'));
+  fs.writeFileSync(path.join(root, '.taskdesk', 'launch.json'), JSON.stringify({ configurations: [{ name: 'web', runtimeExecutable: process.execPath, port, autoPort: true }] }));
+  const task = { id: 'list-stopped-alt', cwd: root } as Parameters<typeof listDevServers>[0];
+  const registry = path.join(DATA_DIR, 'devservers.json');
+  const prev = fs.existsSync(registry) ? fs.readFileSync(registry, 'utf8') : null;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(registry, JSON.stringify([{ taskId: task.id, name: 'web', unit: devUnit(task.id, 'web'), pid: 999999, port: alt, url: `http://localhost:${alt}`, root, startedAt: 123 }]));
+    const { servers } = await listDevServers(task);
+    const s = servers.find((x) => x.name === 'web');
+    assert.equal(s?.port, alt);
+    assert.equal(s?.url, `http://localhost:${alt}`);
+    assert.equal(s?.running, false);
+    assert.equal(s?.startedAt, null);
+    assert.equal(devServerFor(`http://127.0.0.1:${alt}/`, servers)?.name, 'web');
+  } finally {
+    if (prev === null) fs.rmSync(registry, { force: true });
+    else fs.writeFileSync(registry, prev);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
