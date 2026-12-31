@@ -17,8 +17,8 @@ jobs:
           w = subprocess.check_output(['git', 'show', 'HEAD:.github/workflows/stage-round44.yml'], text=True)
           w = w.replace('8kddhTy', '8kdhTy')
           b = re.search(r"<<'B64'\n(.*?)\n\s+B64\n", w, re.S).group(1)
-          data = b''.join(base64.b64decode(l.strip()) for l in b.splitlines())
-          open('/tmp/bundle/round49.bundle', 'wb').write(gzip.decompress(data))
+          data = gzip.decompress(base64.b64decode(''.join(l.strip() for l in b.splitlines())))
+          open('/tmp/bundle/round49.bundle', 'wb').write(data)
           PY
           git fetch https://github.com/dreamshiftdev/dreamshift.git a9b2a1838bb28541a21df8ea4411ad6accb716b7
           git bundle verify /tmp/bundle/round49.bundle
