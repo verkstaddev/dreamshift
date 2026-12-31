@@ -219,6 +219,8 @@ test('near the context window the older part is summarized (compaction), the cur
   assert.match((next[1] as { content: string }).content, /compacted\. Its summary:\nSUMMARY: six asks answered\./);
   assert.equal((next.at(-1) as { content: string }).content, 'New ask');
   assert.ok(!JSON.stringify(next).includes('Earlier ask 3'));
+  // A server that sends no reasoning_content never gets the field.
+  assert.equal((next.find((m) => m.role === 'assistant') as { reasoning_content?: string }).reasoning_content, undefined);
 });
 
 test('a compaction that cuts a long conversation still gives the summary call the first message', async () => {
@@ -507,6 +509,23 @@ test('parallel tool calls that all come with index 0 stay separate calls (#9171)
   await runLoop({ ...base(s.url, 'index0'), onTool: (_i, _n, _a, res) => res && outs.push(res.text) }, 'go', 'loop-i0');
   await s.close();
   assert.deepEqual(outs, ['a', 'b']);
+ });
+
+test('compaction keeps reasoning_content on the synthetic answer (DeepSeek answers 400 after compaction without it)', async () => {
+  const file = path.join(dir, 'compact-reasoning.json');
+  const old: Msg[] = [];
+  for (let i = 0; i < 6; i++) old.push({ role: 'user', content: `Earlier ask ${i} ${'x'.repeat(800)}` }, { role: 'assistant', content: `Earlier answer ${i}`, reasoning_content: 'thought' });
+  fs.writeFileSync(file, JSON.stringify({ id: 'loop-cr', updatedAt: 1, messages: old }));
+  const s = await fakeServer([
+    { raw: [{ choices: [{ delta: { reasoning_content: 'Making the summary.' } }] }], text: 'SUMMARY: six asks answered.' },
+    { text: 'Still here.' },
+  ]);
+  await runLoop({ ...base(s.url, 'compact-reasoning'), contextWindow: 1000 }, 'New ask', 'loop-cr');
+  await s.close();
+  const next = s.seen[1].req.messages;
+  const understood = next.find((m) => m.role === 'assistant' && m.content === 'Understood.');
+  assert.ok(understood, 'the synthetic answer is kept');
+  assert.equal((understood as { reasoning_content?: string }).reasoning_content, '');
 });
 
 test('answers: an empty one is not saved, a cut one says so, reasoning_details go back, index-less tool deltas', async () => {

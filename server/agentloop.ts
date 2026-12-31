@@ -915,7 +915,11 @@ export async function compactSession(o: LoopOptions, s: Session, instructions = 
   if (!summary || ans.finish === 'length' || ans.finish === 'content_filter') return null;
   const resume = !keepTail && !manual;
   const note: Msg = { role: 'user', content: `[Dreamshift: the earlier part of this conversation was compacted. Its summary:\n${summary}\n]${resume ? '\n\nGo on with the task from where the summary ends.' : ''}` };
-  s.messages = resume ? [note] : [note, { role: 'assistant', content: 'Understood.' }, ...tail];
+  // DeepSeek and Kimi refuse the next call with tools when an assistant message in the history lacks reasoning_content.
+  // The synthetic answer has no reasoning of its own; an empty string satisfies the check, as for any other message.
+  const reasoning = ans.reasoningContent !== undefined || s.messages.some((m) => m.role === 'assistant' && m.reasoning_content !== undefined);
+  const understood: Msg = { role: 'assistant', content: 'Understood.', ...(reasoning ? { reasoning_content: '' } : {}) };
+  s.messages = resume ? [note] : [note, understood, ...tail];
   delete s.counted; // it counted the messages the summary replaced
   const after = estimate(s.messages) + fixed;
   o.onCompact?.(before, after, summary);
