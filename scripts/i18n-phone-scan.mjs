@@ -5,7 +5,7 @@
 // It reads lines, not a syntax tree: it finds the common UI calls (Text("…"), Button("…"), title = "…", …) and a
 // fallback after ?? (Swift) or ?: (Kotlin), which most often stands in for text the server did not send.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -112,9 +112,17 @@ export function appFiles(app) {
   return a.dirs.flatMap((d) => walk(join(root, d), a.ext)).map((p) => relative(root, p)).filter((f) => !/I18n\.(swift|kt)$/.test(f));
 }
 
+function readSource(file) {
+  try {
+    return readFileSync(resolve(root, file), 'utf8');
+  } catch (e) {
+    throw new Error(`cannot read ${file}: ${e.message}`);
+  }
+}
+
 export function scanApp(app, files) {
   const list = files?.length ? files : appFiles(app);
-  return list.flatMap((f) => scanSource(app, f, readFileSync(join(root, f), 'utf8')));
+  return list.flatMap((f) => scanSource(app, f, readSource(f)));
 }
 
 /** The app's dictionary for `lang` (default 'de'), per file: { file: { key: translation } }. */
@@ -158,7 +166,7 @@ export function keysUsed(app, files) {
   const list = files?.length ? files : appFiles(app);
   const out = [];
   for (const file of list) {
-    const src = readFileSync(join(root, file), 'utf8');
+    const src = readSource(file);
     const re = /\btr\(\s*"((?:[^"\\]|\\.)*)"/g;
     let m;
     while ((m = re.exec(src))) {
@@ -177,29 +185,34 @@ export function keysUsed(app, files) {
   return out;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const args = process.argv.slice(2);
   const apps = args.filter((a) => a in APPS);
   const files = args.filter((a) => !a.startsWith('--') && !(a in APPS));
-  let bad = 0;
-  for (const app of apps.length ? apps : Object.keys(APPS)) {
-    const mine = files.filter((f) => f.endsWith(APPS[app].ext));
-    if (files.length && !mine.length) continue;
-    if (args.includes('--missing')) {
-      const de = german(app);
-      const miss = [...new Map(keysUsed(app, mine).filter((k) => k.interpolated || !(k.key in de)).map((k) => [k.key, k])).values()];
-      for (const m of miss) console.log(`${m.file}  ${JSON.stringify(m.key)}${m.interpolated ? '  (interpolation inside tr(): use {marks})' : ''}`);
-      console.error(`${app}: ${miss.length} keys without German`);
-      bad += miss.length;
-    } else {
-      const hits = scanApp(app, mine);
-      for (const h of hits) console.log(`${h.file}:${h.line}  ${h.text}`);
-      const per = {};
-      for (const h of hits) per[h.file] = (per[h.file] ?? 0) + 1;
-      console.error(Object.entries(per).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${n}\t${f}`).join('\n'));
-      console.error(`${app}: ${hits.length} untranslated`);
-      bad += hits.length;
+  try {
+    let bad = 0;
+    for (const app of apps.length ? apps : Object.keys(APPS)) {
+      const mine = files.filter((f) => f.endsWith(APPS[app].ext));
+      if (files.length && !mine.length) continue;
+      if (args.includes('--missing')) {
+        const de = german(app);
+        const miss = [...new Map(keysUsed(app, mine).filter((k) => k.interpolated || !(k.key in de)).map((k) => [k.key, k])).values()];
+        for (const m of miss) console.log(`${m.file}  ${JSON.stringify(m.key)}${m.interpolated ? '  (interpolation inside tr(): use {marks})' : ''}`);
+        console.error(`${app}: ${miss.length} keys without German`);
+        bad += miss.length;
+      } else {
+        const hits = scanApp(app, mine);
+        for (const h of hits) console.log(`${h.file}:${h.line}  ${h.text}`);
+        const per = {};
+        for (const h of hits) per[h.file] = (per[h.file] ?? 0) + 1;
+        console.error(Object.entries(per).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${n}\t${f}`).join('\n'));
+        console.error(`${app}: ${hits.length} untranslated`);
+        bad += hits.length;
+      }
     }
+    process.exit(bad ? 1 : 0);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
   }
-  process.exit(bad ? 1 : 0);
 }
