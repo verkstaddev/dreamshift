@@ -1,0 +1,88 @@
+diff --git a/scripts/licenses-check.mjs b/scripts/licenses-check.mjs
+index 0ac196204..441e4879e 100755
+--- a/scripts/licenses-check.mjs
++++ b/scripts/licenses-check.mjs
+@@ -36,13 +36,50 @@ export const EXCEPTIONS = [
+   },
+ ]
+ 
+-/** True when an SPDX expression ("MIT", "(MPL-2.0 OR Apache-2.0)", "MIT AND Zlib") is allowed. */
++/** True when an SPDX expression ("MIT", "(MPL-2.0 OR Apache-2.0)", "MIT AND Zlib") is allowed. Malformed expressions are false. */
+ export function allowedExpr(expr) {
+-  const s = String(expr || '').trim().replace(/^\((.*)\)$/, '$1').trim()
+-  if (!s) return false
+-  if (/\bOR\b/.test(s)) return s.split(/\s+OR\s+/).some(allowedExpr)
+-  if (/\bAND\b/.test(s)) return s.split(/\s+AND\s+/).every(allowedExpr)
+-  return ALLOWED.has(s.replace(/^\((.*)\)$/, '$1'))
++  const tokens = String(expr || '').match(/\(|\)|[^\s()]+/g) || []
++  let at = 0
++  let bad = false
++  const or = () => {
++    let ok = and()
++    while (tokens[at] === 'OR') {
++      at++
++      const right = and()
++      ok = ok || right
++    }
++    return ok
++  }
++  const and = () => {
++    let ok = atom()
++    while (tokens[at] === 'AND') {
++      at++
++      const right = atom()
++      ok = ok && right
++    }
++    return ok
++  }
++  const atom = () => {
++    if (tokens[at] === '(') {
++      at++
++      const ok = or()
++      if (tokens[at] !== ')') {
++        bad = true
++        return false
++      }
++      at++
++      return ok
++    }
++    const t = tokens[at]
++    if (!t || t === ')' || t === 'AND' || t === 'OR') {
++      bad = true
++      return false
++    }
++    at++
++    return ALLOWED.has(t)
++  }
++  const ok = or()
++  return ok && !bad && at === tokens.length
+ }
+ 
+ const matches = (pattern, name) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern)
+diff --git a/scripts/licenses-check.test.mjs b/scripts/licenses-check.test.mjs
+index a0a4963a9..1d8874d9d 100644
+--- a/scripts/licenses-check.test.mjs
++++ b/scripts/licenses-check.test.mjs
+@@ -12,6 +12,22 @@ test('SPDX expressions', () => {
+   assert.equal(allowedExpr(''), false)
+ })
+ 
++test('SPDX expressions respect parentheses and operator precedence', () => {
++  assert.equal(allowedExpr('(MIT OR Apache-2.0) AND (GPL-3.0 OR AGPL-3.0)'), false)
++  assert.equal(allowedExpr('MIT AND (Apache-2.0 OR BSD-3-Clause)'), true)
++  assert.equal(allowedExpr('(MIT OR Apache-2.0) AND ISC'), true)
++  assert.equal(allowedExpr('(MIT) AND (Apache-2.0)'), true)
++  assert.equal(allowedExpr('MIT OR GPL-3.0 AND AGPL-3.0'), true)
++  assert.equal(allowedExpr('(MIT OR'), false)
++  assert.equal(allowedExpr('MIT)'), false)
++  assert.equal(allowedExpr('MIT AND ()'), false)
++})
++
++test('check flags a copyleft AND-requirement inside parentheses', () => {
++  const r = check({ '(MIT OR Apache-2.0) AND (GPL-3.0 OR AGPL-3.0)': [{ name: 'dep', versions: ['1.0.0'] }] })
++  assert.deepEqual(r.problems.map((p) => p.name), ['dep'])
++})
++
+ test('copyleft and unknown licenses fail unless they are a reviewed exception', () => {
+   const r = check({
+     MIT: [{ name: 'a', versions: ['1.0.0'] }],
