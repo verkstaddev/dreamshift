@@ -3,12 +3,43 @@ on: workflow_dispatch
 permissions:
   contents: write
 jobs:
-  drop:
+  stage:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Drop merged queued branches
+      - name: Stage branch bundle
         run: |
-          git push origin --delete refs/heads/fix/scheduled-reminder-edit refs/heads/fix/github-connect-signin refs/heads/fix/badge-side-chat-rows refs/heads/fix/replaced-ask-key-new-value
+          mkdir -p /tmp/bundle
+          base64 -d > /tmp/bundle/round47.bundle.gz <<'B64'
+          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
+          B64
+          gzip -dc /tmp/bundle/round47.bundle.gz > /tmp/bundle/round47.bundle
+          git fetch https://github.com/dreamshiftdev/dreamshift.git 594084b59537c82e367691e2dadc3a0ed24eb9b7
+          git bundle verify /tmp/bundle/round47.bundle
+          git fetch /tmp/bundle/round47.bundle refs/heads/fix/homeip-url-login:refs/heads/fix/homeip-url-login refs/heads/fix/phonepanel-link-trim:refs/heads/fix/phonepanel-link-trim
+          git push --force origin refs/heads/fix/homeip-url-login:refs/heads/fix/homeip-url-login refs/heads/fix/phonepanel-link-trim:refs/heads/fix/phonepanel-link-trim
