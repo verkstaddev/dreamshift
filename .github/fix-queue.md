@@ -1,12 +1,12 @@
 # Fix branch queue
 
-Updated: round 51, 2026-12-31.
+Updated: round 52, 2026-12-31.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (19):
+Ordered fix branches (17):
 1. `fix/suite-load-races` - queued
 2. `fix/wsl-local-caller-error` - #8807
 3. `fix/gate-job-timezone` - #4463
@@ -23,8 +23,7 @@ Ordered fix branches (19):
 14. `fix/compaction-reasoning` - #9115
 15. `fix/phone-i18n-scan-paths` - #9192
 16. `fix/nonlatin-layout-shortcuts` - #9200
-17. `fix/acp-version-prerelease` - #9218
-18. `fix/sessions-root-takeback` - #9217
-19. `fix/license-expr-parens` - #9216
+17. `fix/sessions-root-takeback` - #9217
 
 Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201).
+Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226 in queue), `fix/acp-version-prerelease` (#9218, PR #9223 open).

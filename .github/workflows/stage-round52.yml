@@ -1,0 +1,23 @@
+name: stage-round52
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branches
+        run: |
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch origin 'refs/heads/stage-base-52:refs/remotes/base/stage-base-52'
+          export BASE=$(git rev-parse refs/remotes/base/stage-base-52)
+          git fetch https://github.com/verkstaddev/dreamshift.git 'refs/heads/fix/*:refs/remotes/fork/fix/*'
+          for b in fix/suite-load-races fix/wsl-local-caller-error fix/gate-job-timezone fix/reminder-unicode-digits fix/codex-stop-hang fix/undo-done-date fix/shellwords-cd-git-options fix/loop-followups-on-error fix/todo-j-after-remove fix/restart-unread fix/schedule-end-time fix/backup-restore-example fix/devserver-stopped-port fix/compaction-reasoning fix/phone-i18n-scan-paths fix/nonlatin-layout-shortcuts fix/sessions-root-takeback; do
+            git checkout -q -B "$b" "refs/remotes/fork/fix/${b#fix/}"
+            git rebase -q "$BASE"
+          done
+          git push --force origin fix/suite-load-races fix/wsl-local-caller-error fix/gate-job-timezone fix/reminder-unicode-digits fix/codex-stop-hang fix/undo-done-date fix/shellwords-cd-git-options fix/loop-followups-on-error fix/todo-j-after-remove fix/restart-unread fix/schedule-end-time fix/backup-restore-example fix/devserver-stopped-port fix/compaction-reasoning fix/phone-i18n-scan-paths fix/nonlatin-layout-shortcuts fix/sessions-root-takeback
