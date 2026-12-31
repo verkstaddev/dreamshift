@@ -157,6 +157,24 @@ test('resume: the next turn has the conversation; a cut-off tool call gets a res
   assert.deepEqual(repair(ok), ok);
 });
 
+test('two tool calls numbered index 0 with different ids stay two calls', async () => {
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'alpha\n');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'beta\n');
+  const raw = [
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_a', type: 'function', function: { name: 'Read', arguments: '{"file_path":"a.txt"}' } }] } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_b', type: 'function', function: { name: 'Read', arguments: '{"file_path":"b.txt"}' } }] } }] },
+  ];
+  const s = await fakeServer([{ raw, finish: 'tool_calls' }, { text: 'Both read.' }]);
+  const r = await runLoop(base(s.url, 'same-index'), 'Read both files', 'loop-si');
+  await s.close();
+  assert.equal(r.lastText, 'Both read.');
+  const assistant = s.seen[1].req.messages.find((m) => m.role === 'assistant');
+  assert.deepEqual(assistant?.tool_calls?.map((c) => [c.id, c.function.name, JSON.parse(c.function.arguments).file_path]), [
+    ['call_a', 'Read', 'a.txt'],
+    ['call_b', 'Read', 'b.txt'],
+  ]);
+});
+
 test('arguments that are not valid JSON never go back to the server', async () => {
   const bad = { choices: [{ delta: { tool_calls: [{ index: 0, id: 'bad', type: 'function', function: { name: 'Bash', arguments: '{"command": "echo' } }] } }] };
   const s = await fakeServer([{ raw: [bad], finish: 'tool_calls' }, { text: 'ok' }]);

@@ -451,8 +451,15 @@ async function readStream(res: Response, model: string): Promise<Answer> {
       if (typeof plain === 'string' && ans.reasoning.length < 200_000) ans.reasoning += plain;
       for (const t of d?.tool_calls ?? []) {
         // A delta without an index (some servers): a new call when it brings a new id, else the last one goes on.
+        // Some servers number every parallel call 0 and tell them apart only by id: a new id starts a new call.
         const last = calls.length - 1;
-        const i = t.index ?? (last < 0 || (t.id && calls[last]?.id && t.id !== calls[last].id) ? calls.length : last);
+        let i: number;
+        if (t.index === undefined) i = last < 0 || (t.id && calls[last]?.id && t.id !== calls[last].id) ? calls.length : last;
+        else {
+          const same = t.id ? calls.findIndex((c) => c?.id === t.id) : -1;
+          const at = calls[t.index];
+          i = same >= 0 ? same : at && t.id && at.id && at.id !== t.id ? calls.length : t.index;
+        }
         calls[i] ??= { id: '', name: '', args: '' };
         if (t.id) calls[i].id = t.id;
         if (t.function?.name) calls[i].name += t.function.name;
