@@ -1,0 +1,36 @@
+name: stage-round50
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Stage branches
+        run: |
+          cat .github/stage50/p1.txt .github/stage50/p2.txt .github/stage50/p3.txt .github/stage50/p4.txt .github/stage50/p5.txt .github/stage50/p6.txt .github/stage50/p7.txt .github/stage50/p8.txt > /tmp/special50.tar.xz
+          mkdir -p /tmp/special50
+          tar -C /tmp/special50 -xJf /tmp/special50.tar.xz
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          export BASE=02523f1b19d5ada438f5649740f83fd55205b6e6
+          git fetch https://github.com/verkstaddev/dreamshift.git 'refs/heads/fix/*:refs/remotes/fork/fix/*'
+          for b in fix/suite-load-races fix/wsl-local-caller-error fix/gate-job-timezone fix/reminder-unicode-digits fix/codex-stop-hang fix/undo-done-date fix/shellwords-cd-git-options fix/restart-unread fix/schedule-end-time fix/backup-restore-example fix/devserver-stopped-port; do
+            git checkout -q -B "$b" "refs/remotes/fork/fix/${b#fix/}"
+            git rebase -q "$BASE"
+          done
+          python3 - <<'PY'
+          import json, subprocess, os
+          base = os.environ['BASE']
+          meta = json.load(open('/tmp/special50/meta.json'))
+          for b, m in meta.items():
+              p = '/tmp/special50/' + b.replace('/', '_') + '.patch'
+              subprocess.check_call(['git', 'checkout', '-q', '-B', b, base])
+              subprocess.check_call(['git', 'apply', '--index', '--unidiff-zero', p])
+              env = dict(os.environ, GIT_AUTHOR_NAME=m['an'], GIT_AUTHOR_EMAIL=m['ae'], GIT_AUTHOR_DATE=m['ad'], GIT_COMMITTER_NAME=m['an'], GIT_COMMITTER_EMAIL=m['ae'], GIT_COMMITTER_DATE=m['ad'])
+              subprocess.check_call(['git', 'commit', '-q', '-m', m['msg']], env=env)
+          PY
+          git push --force origin fix/suite-load-races fix/wsl-local-caller-error fix/gate-job-timezone fix/reminder-unicode-digits fix/codex-stop-hang fix/undo-done-date fix/shellwords-cd-git-options fix/loop-followups-on-error fix/todo-j-after-remove fix/restart-unread fix/schedule-end-time fix/backup-restore-example fix/devserver-stopped-port fix/compaction-reasoning fix/kazakh-search-fold fix/phone-i18n-scan-paths fix/nonlatin-layout-shortcuts
