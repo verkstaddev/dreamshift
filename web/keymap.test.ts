@@ -63,6 +63,7 @@ const LIST: KeyAction[] = [
 
 function harness(opts: { typing?: boolean; where?: string[]; actions?: KeyAction[] } = {}) {
   const sent: string[] = [];
+  const inits: KeyboardEventInit[] = [];
   let now = 1000;
   const remap = makeRemap({
     actions: opts.actions ?? LIST,
@@ -70,7 +71,10 @@ function harness(opts: { typing?: boolean; where?: string[]; actions?: KeyAction
     now: () => now,
     active: (a) => !a.where || (opts.where ?? []).includes(a.where),
     typing: () => !!opts.typing,
-    send: (_t, init) => sent.push(seqText([stepOf(init as KeyboardEvent, true)!])),
+    send: (_t, init) => {
+      inits.push(init);
+      sent.push(seqText([stepOf(init as KeyboardEvent, true)!]));
+    },
   });
   const press = (t: string, after = 50) => {
     now += after;
@@ -83,7 +87,15 @@ function harness(opts: { typing?: boolean; where?: string[]; actions?: KeyAction
   const advance = (ms: number) => {
     now += ms;
   };
-  return { sent, press, advance, remap };
+  // A key press with its own key and code (a non-Latin layout) and optional modifiers.
+  const pressRaw = (key: string, code: string, shiftKey = false, mods: Partial<KeyboardEvent> = {}) => {
+    now += 50;
+    let stopped = false;
+    const e = { key, code, shiftKey, ctrlKey: false, metaKey: false, altKey: false, target: null, isComposing: false, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...mods } as unknown as KeyboardEvent;
+    remap.onKey(e);
+    return stopped;
+  };
+  return { sent, inits, press, pressRaw, advance, remap };
 }
 
 test("the person's key sends the action's default key; the default key itself is stopped", () => {
@@ -343,4 +355,33 @@ test('stepOf ignores unsupported shifted symbols while keeping supported digits 
   assert.equal(stepOf(ev({ key: '~', code: 'Backquote', shiftKey: true }), true), null);
   assert.equal(stepOf(ev({ key: '@', code: 'Digit2', shiftKey: true }), true), null);
   assert.equal(seqText([stepOf(ev({ key: '1', code: 'Digit1', shiftKey: true }), true)!]), '⇧1', 'AZERTY shifted digit stays valid');
+});
+
+
+test('a non-Latin layout uses the shortcut on the key position, and leaves other keys alone', () => {
+  setCustomKeys({});
+  const hire: KeyAction = { id: 't.hire', group: 'Bots', label: 'Hire a Bot', keys: ['⇧N'] };
+  const h = harness({ actions: [...LIST, hire] });
+  // Russian C: e.key is Cyrillic, e.code is KeyC. The page gets the US key c.
+  assert.equal(h.pressRaw('с', 'KeyC'), true);
+  assert.deepEqual(h.sent, ['C']);
+  assert.equal(h.inits[0].key, 'c');
+  assert.equal(h.inits[0].code, 'KeyC');
+  // Russian Shift+N sends the US key N with Shift, so the page's own handler opens it.
+  assert.equal(h.pressRaw('Н', 'KeyN', true), true);
+  assert.deepEqual(h.sent, ['C', '⇧N']);
+  assert.equal(h.inits[1].key, 'N');
+  assert.equal(h.inits[1].code, 'KeyN');
+  assert.equal(h.inits[1].shiftKey, true);
+  // A key position with no shortcut on the page keeps its normal effect.
+  assert.equal(h.pressRaw('ц', 'KeyW'), false);
+  assert.equal(h.pressRaw('ж', 'KeyJ'), false);
+  assert.deepEqual(h.sent, ['C', '⇧N']);
+  // Typing in a field and copy/paste stay untouched.
+  const typing = harness({ actions: [...LIST, hire], typing: true });
+  assert.equal(typing.pressRaw('с', 'KeyC'), false);
+  assert.equal(typing.pressRaw('с', 'KeyC', false, { ctrlKey: true }), false, 'Ctrl+C');
+  assert.equal(typing.pressRaw('с', 'KeyC', false, { metaKey: true }), false, '⌘C');
+  assert.equal(h.pressRaw('с', 'KeyC', false, { ctrlKey: true }), false, 'Ctrl+C outside a field');
+  assert.deepEqual(typing.sent, []);
 });

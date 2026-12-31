@@ -43,6 +43,7 @@ const CODE_SYMBOL: Record<string, string> = Object.fromEntries(Object.entries(SY
 const commandMods = (s: { cmd: boolean; ctrl: boolean; alt: boolean }) => s.cmd || s.ctrl || s.alt;
 
 const isBindableChar = (k: string) => /^[0-9]$/.test(k) || (k.length === 1 && !!SYMBOL[k]);
+const isNonLatinLetter = (k: string) => k.length === 1 && /\p{L}/u.test(k) && !/\p{Script=Latin}/u.test(k);
 
 /** One step from its text ("⇧⌘K", "G", "↵"), or null when it is no key (a range, a word, a click). */
 export function parseStep(text: string): Step | null {
@@ -388,7 +389,25 @@ export function makeRemap(env: Env): Remap {
       return;
     }
 
-    // 2. A default key whose action has another key now: stopped, unless an action that still uses it works here.
+    // 2. A letter of a non-Latin layout (Russian, Greek, …) on a key a shortcut of this page uses: sent on as its US
+    // layout key, so the page's own default handlers find it. Without such a shortcut the key keeps its normal effect;
+    // with Ctrl/⌘/⌥ (copy, paste) it is left alone.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && isNonLatinLetter(e.key) && /^Key[A-Z]$/.test(e.code)) {
+      const onPage = LIST.some((a) => env.active(a) && usable(a, [step], typing) && (
+        uses(a, [step]) || keysOf(a).some((k) => {
+          const kq = pq(k);
+          return !!kq && kq.length === 2 && sameStep(kq[0], step);
+        })
+      ));
+      if (onPage) {
+        stop();
+        last = null;
+        send(target, [step]);
+      }
+      return;
+    }
+
+    // 3. A default key whose action has another key now: stopped, unless an action that still uses it works here.
     if (stepFreed(step, now, typing, mine)) {
       last = null;
       stop();
