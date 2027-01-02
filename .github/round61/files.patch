@@ -1,0 +1,72 @@
+diff --git a/web/NewSession.tsx b/web/NewSession.tsx
+index 4d4f2d376..bc6f3f37c 100644
+--- a/web/NewSession.tsx
++++ b/web/NewSession.tsx
+@@ -1,6 +1,6 @@
+ import { Camera } from "./Camera.tsx";
+ // Start a task like a new session in Claude Code desktop: a big composer in the middle, folder and model in its bar.
+-import { type Draft, type startFiles, AUTO_FOLDER, NEW_DRAFT_FILES, backDraft, canMoveDraft, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
++import { type Draft, type startFiles, AUTO_FOLDER, NEW_DRAFT_FILES, backDraft, canMoveDraft, canStartNew, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
+ import { modKey } from './keys.ts';
+ import { RefChips, useAttachments } from './Attach.tsx';
+ import { dropRef, goneRefs, plainRefs, promptFirstLine } from './imagerefs.ts';
+@@ -375,7 +375,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
+     }
+     const said = dictation.working > 0 || voice.recording;
+     const text = plainRefs(prompt).trim();
+-    if ((!text && !said) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)) return;
++    if (!canStartNew(text, said, files.items) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)) return;
+     const cron = !incognito ? toCron(repeat) : null;
+     if (cron && said) return setLocalError(tr('A chat that repeats needs written words: wait for the dictated text, or turn Repeat off.'));
+     const take = takeWorking('new');
+@@ -854,7 +854,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
+                   {voice.recording ? <VoiceBar voice={voice} /> : <DictationState box="new" />}
+                   {!dictation.working && <VoiceMic voice={voice} />}
+                   {!voice.recording && (
+-                    <Button variant="primary" className="send" disabled={(!prompt.trim() && !dictation.working) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)} onClick={() => void submit()} tip={dictation.working ? tr('Start: the dictated text follows once it is written down · ↵') : tr('Start · ↵')} aria-label={tr('Start##verb')}>
++                    <Button variant="primary" className="send" disabled={!canStartNew(plainRefs(prompt).trim(), dictation.working > 0 || voice.recording, files.items) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)} onClick={() => void submit()} tip={dictation.working ? tr('Start: the dictated text follows once it is written down · ↵') : tr('Start · ↵')} aria-label={tr('Start##verb')}>
+                       <I.arrowUp />
+                     </Button>
+                   )}
+diff --git a/web/newdraft.test.ts b/web/newdraft.test.ts
+index 4850fe2c0..fc0f00d51 100644
+--- a/web/newdraft.test.ts
++++ b/web/newdraft.test.ts
+@@ -223,3 +223,20 @@ test('a project shortcut moves only a blank box with no files', () => {
+   assert.equal(canMoveDraft('', 1), false);
+   assert.equal(canMoveDraft('Keep this draft', 1), false);
+ });
++
++test('New chat starts with only an attachment or a picked element, but not with only a failed upload', async () => {
++  const draft = (await import('./newdraft.ts')) as typeof import('./newdraft.ts') & {
++    canStartNew?: (text: string, said: boolean, items: readonly { error?: string }[]) => boolean;
++  };
++  assert.equal(typeof draft.canStartNew, 'function');
++  const canStartNew = draft.canStartNew!;
++  assert.equal(canStartNew('', false, []), false);
++  assert.equal(canStartNew('  \n', false, []), false);
++  assert.equal(canStartNew('Fix the chart', false, []), true);
++  assert.equal(canStartNew('', true, []), true);
++  assert.equal(canStartNew('', false, [{ error: 'Upload failed' }]), false);
++  assert.equal(canStartNew('', false, [{}]), true);
++  assert.equal(canStartNew('', false, [{ error: 'Upload failed' }, {}]), true);
++  const src = readFileSync(new URL('./NewSession.tsx', import.meta.url), 'utf8');
++  assert.equal(src.match(/canStartNew\(/g)?.length, 2, 'Enter and Start both read attachments');
++});
+diff --git a/web/newdraft.ts b/web/newdraft.ts
+index 22a269080..cb56a4b83 100644
+--- a/web/newdraft.ts
++++ b/web/newdraft.ts
+@@ -167,6 +167,12 @@ export function canMoveDraft(text: string, fileCount: number): boolean {
+   return !text.trim() && fileCount === 0;
+ }
+ 
++/** Whether New chat has something to start with: typed words, dictated words, or an attachment or picked element
++ *  that did not fail to upload. */
++export function canStartNew(text: string, said: boolean, items: readonly { error?: string }[]): boolean {
++  return !!text.trim() || said || items.some((it) => !it.error);
++}
++
+ const key = 'new-draft:waiting';
+ 
+ export function readWaiting(): Draft[] {
