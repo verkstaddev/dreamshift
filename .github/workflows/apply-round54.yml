@@ -1,0 +1,36 @@
+name: apply-round54
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to update
+        required: true
+      message:
+        description: Commit message
+        required: true
+      patch:
+        description: Base64 gzip patch
+        required: true
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        env:
+          BRANCH: ${{ inputs.branch }}
+          MESSAGE: ${{ inputs.message }}
+          PATCH: ${{ inputs.patch }}
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || { echo "::error::fetch branch failed"; exit 1; }
+          git checkout -q -B "$BRANCH" "refs/remotes/origin/$BRANCH"
+          printf '%s' "$PATCH" | base64 -d | gzip -dc | git apply --index - || { echo "::error::patch failed"; exit 1; }
+          git commit -m "$MESSAGE"
+          git push origin "HEAD:refs/heads/$BRANCH" || { echo "::error::push failed"; exit 1; }
