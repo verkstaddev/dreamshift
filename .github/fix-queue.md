@@ -6,7 +6,7 @@ Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (19), all rebased on upstream master `ef908ec71`:
+Ordered fix branches (19), all rebased on upstream master `b0c446017`:
 1. `fix/framecheck-csp-ancestors` - #9348, claimed, ready to open first
 2. `fix/discord-table-urls` - #9349, claimed, ready to open next
 3. `fix/suite-load-races` - queued
