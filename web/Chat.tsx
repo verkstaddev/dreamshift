@@ -6,7 +6,7 @@ import { botTitleText } from "./botface.ts";
 import { ChatGraph, useChatGraph } from "./BotGoal.tsx";
 import { botAlertOf, BotFace, followBotPointer, stopBotPointer } from "./BotFace.tsx";
 import { deferSend, keptKey, RefChips, useAttachments } from "./Attach.tsx";
-import { splitForRestore } from "./restore.ts";
+import { restoreRefs, splitForRestore } from "./restore.ts";
 import { dropRef, goneRefs, keepMessage, messageBody, refParts, splitAttachments, stripRefs } from "./imagerefs.ts";
 import { holdsParagraph } from "./draftmerge.ts";
 import { clipDots } from "../shared/text/clip.ts";
@@ -2437,7 +2437,7 @@ export const Chat = memo(function Chat(props: {
     const { files: restored, quote: q, body } = splitForRestore(raw);
     const before = restored.length ? files.restore(restored) : 0;
     if (q) setQuote({ ...q, id: sourceOf(quotable, q, id)?.id ?? "" });
-    const text = stripRefs(body);
+    const text = restoreRefs(body, before);
     if (text) setDraft((cur) => (cur.trim() ? `${text}\n\n${cur}` : text));
     onOpenComposer();
   };
