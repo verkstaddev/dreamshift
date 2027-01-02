@@ -324,6 +324,15 @@ test('markdown out: a table goes as a code block without marks, its columns line
   );
   // Stars and underscores that belong to code stay; a row with too few cells is no problem.
   assert.equal(dc.toDiscord('| File | Note |\n|---|---|\n| `src/**/*.ts` |\n| `__init__` | a |'), '```\n| File        | Note |\n| ----------- | ---- |\n| src/**/*.ts |\n| __init__    | a    |\n```');
+  // Marks inside links and bare URLs stay too (#9349); marks in the link label go.
+  assert.equal(
+    dc.toDiscord('| File | URL |\n|---|---|\n| [init](https://example.com/pkg/__init__.py) | https://example.com/~~draft~~/spec |'),
+    ['```', '| File                                       | URL                                |', '| ------------------------------------------ | ---------------------------------- |', '| init (https://example.com/pkg/__init__.py) | https://example.com/~~draft~~/spec |', '```'].join('\n'),
+  );
+  assert.equal(
+    dc.toDiscord('| File | Note |\n|---|---|\n| [**x**](https://example.com/__a__) | **b** |'),
+    ['```', '| File                          | Note |', '| ----------------------------- | ---- |', '| x (https://example.com/__a__) | b    |', '```'].join('\n'),
+  );
 });
 
 test('heartbeat interval starts after initial jitter so high jitter does not double-beat and drop', async () => {

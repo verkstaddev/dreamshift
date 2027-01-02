@@ -18,7 +18,7 @@ import path from 'node:path';
 import { MEDIA_MAX, readMediaFor } from './routes/media.ts';
 import { addChannelApi } from './routes/channels.ts';
 import { getPerson, isMultiplayer } from './people.ts';
-import { botTaken, chunks, claimCode, dropCodes, firstSeen, inOrder, inbound, overMaxFile, keyOf, linkCode, ownWords, personOfKey, registerChannel, runsLate, saveFile, say, setAsideCode, store, unbold, BOLD, BOLD_ITALIC, BOLD_UNDER, MD_IMAGE, MD_LINK, type Channel, type InMsg } from './channels.ts';
+import { asideUrls, botTaken, chunks, claimCode, dropCodes, firstSeen, inOrder, inbound, overMaxFile, keyOf, linkCode, ownWords, personOfKey, registerChannel, runsLate, saveFile, say, setAsideCode, store, unbold, BOLD, BOLD_ITALIC, BOLD_UNDER, MD_IMAGE, MD_LINK, type Channel, type InMsg } from './channels.ts';
 import { UI_LANGUAGES, serverTextIn } from '../web/i18n/server.ts';
 import { clip } from '../shared/text/clip.ts';
 import { plainInput } from '../web/textin.ts';
@@ -82,10 +82,10 @@ async function call<T = Record<string, unknown>>(token: string, method: string, 
 // ---------- text ----------
 
 /** A table's cell for a code block, where Discord reads no marks: without the marks of bold, strike and inline code, a
- *  link as "label (url)", `\|` as `|`. `back` gives the inline code set aside before. */
-const cellText = (cell: string, back: (t: string) => string): string =>
-  cell
-    .replace(MD_LINK, (_m, label: string, url: string) => (label === url ? url : `${label} (${url})`))
+ *  link as "label (url)", `\|` as `|`. `back` gives the inline code set aside before, `aside` protects link and bare
+ *  URLs so no mark rule strips `__`, `**` or `~~` from them. */
+const cellText = (cell: string, back: (t: string) => string, aside: (url: string) => string): string =>
+  asideUrls(cell.replace(MD_LINK, (_m, label: string, url: string) => (label === url ? aside(url) : `${label} (${aside(url)})`)), aside)
     .replace(BOLD_ITALIC, '$1$2$3$4')
     .replace(BOLD, '$1')
     .replace(BOLD_UNDER, '$1')
@@ -95,8 +95,8 @@ const cellText = (cell: string, back: (t: string) => string): string =>
     .trim();
 
 /** A Markdown table as text, its columns padded to line up: without their marks the cells are shorter than written. */
-function tableText(table: string, back: (t: string) => string): string {
-  const rows = table.trim().split('\n').map((r) => r.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => cellText(c, back)));
+function tableText(table: string, back: (t: string) => string, aside: (url: string) => string): string {
+  const rows = table.trim().split('\n').map((r) => r.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => cellText(c, back, aside)));
   const len = (c: string) => [...c].length;
   // The second row is the line under the head: as wide as its column.
   const widths = rows[0].map((_c, i) => Math.max(3, ...rows.map((r, n) => (n === 1 ? 0 : len(r[i] ?? '')))));
@@ -107,12 +107,12 @@ function tableText(table: string, back: (t: string) => string): string {
  *  `\u0000` goes first, as in `toChatText`: it is the mark a part set aside carries, so a message that holds one of its
  *  own would be read as such a part and come back as another part's text. */
 export function toDiscord(md: string): string {
-  const { text, back } = setAsideCode(md);
+  const { text, aside, back } = setAsideCode(md);
   const s = text
     .replace(MD_IMAGE, '$1')
     .replace(/^#{4,6}\s+(.+)$/gm, (_m, h: string) => `**${unbold(h)}**`)
     // A markdown table: Discord draws none, so it goes as a code block (columns stay aligned).
-    .replace(/(^\|.*\|[ \t]*\n\|[ \t:|-]+\|[ \t]*\n(?:\|.*\|[ \t]*(?:\n|$))*)/gm, (t) => `\`\`\`\n${tableText(t, back)}\n\`\`\`\n`)
+    .replace(/(^\|.*\|[ \t]*\n\|[ \t:|-]+\|[ \t]*\n(?:\|.*\|[ \t]*(?:\n|$))*)/gm, (t) => `\`\`\`\n${tableText(t, back, aside)}\n\`\`\`\n`)
     .replace(/\n{3,}/g, '\n\n');
   return back(s).trim();
 }
