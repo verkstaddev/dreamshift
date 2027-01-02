@@ -69,6 +69,17 @@ test("presets are wall-clock times in the person's zone, whatever the service's 
   assert.deepEqual([p.wd, p.h, p.mi], [1, 8, 0], "Monday 8:00 in Tokyo");
 });
 
+test("on a Sunday tomorrow is Monday, so the Monday preset appears once; Monday before 8:00 still asks for next week", () => {
+  const sunday = zonedTime(2026, 12, 13, 18, 0, "Europe/Berlin");
+  const presets = sendLaterPresets(sunday, "Europe/Berlin");
+  assert.deepEqual(presets.map((p) => p.id), ["tomorrow", "hour"], "no second Monday 8:00");
+  assert.equal(presets[0].at, Date.UTC(2026, 11, 14, 7, 0), "tomorrow (Monday) 8:00 in Berlin");
+  const mondayEarly = zonedTime(2026, 12, 14, 7, 0, "Europe/Berlin");
+  const early = sendLaterPresets(mondayEarly, "Europe/Berlin");
+  assert.deepEqual(early.map((p) => p.id), ["tomorrow", "monday", "hour"]);
+  assert.equal(early[1].at, Date.UTC(2026, 11, 21, 7, 0), "Monday 8:00 still means next week");
+});
+
 test("a Monday asks for next Monday; across a clock change the time stays 8:00", () => {
   // Monday 2026-03-23 09:00 Berlin; next Monday 2026-03-30 is after the change to summer time (29 March).
   const now = zonedTime(2026, 3, 23, 9, 0, "Europe/Berlin");

@@ -203,18 +203,19 @@ export const localZone = (): string => {
 };
 
 /** Send later's presets: tomorrow 8:00 and Monday 8:00 in the person's zone, and in 1 hour. The labels
- *  are English keys, translated where shown. */
+ *  are English keys, translated where shown. On a Sunday tomorrow is Monday, so the Monday preset is left out. */
 export function sendLaterPresets(nowMs: number, tz: string): { id: string; label: string; at: number }[] {
   const p = partsIn(nowMs, tz);
   const tomorrow = zonedTime(p.y, p.mo, p.d + 1, 8, 0, tz);
   // The next Monday, never today (a Monday before 8:00 still means next week's: "Tomorrow 8:00" is the near one).
   const toMonday = ((1 - p.wd + 7) % 7) || 7;
   const monday = zonedTime(p.y, p.mo, p.d + toMonday, 8, 0, tz);
-  return [
+  const all = [
     { id: "tomorrow", label: "Tomorrow 8:00", at: tomorrow }, // i18n-ignore: translated where shown
     { id: "monday", label: "Monday 8:00", at: monday }, // i18n-ignore: translated where shown
     { id: "hour", label: "In 1 hour", at: nowMs + HOUR }, // i18n-ignore: translated where shown
   ];
+  return all.filter((preset, i) => all.findIndex((other) => other.at === preset.at) === i);
 }
 
 /** "Remind me if no reply" presets. */
