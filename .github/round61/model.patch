@@ -1,0 +1,95 @@
+diff --git a/server/automodel.test.ts b/server/automodel.test.ts
+new file mode 100644
+index 000000000..5a7e6d6d6
+--- /dev/null
++++ b/server/automodel.test.ts
+@@ -0,0 +1,29 @@
++// Switching a chat to Automatic: Automatic picks the model and effort, so the manual model options of
++// the chat before (effort, Fast mode, service tier) must not override that pick.
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++
++const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-automodel-'));
++fs.mkdirSync(path.join(dir, 'data', 'events'), { recursive: true });
++process.env.TASKDESK_DATA = path.join(dir, 'data');
++process.env.HOME = dir;
++process.env.TASKDESK_MOBILE = '0';
++process.env.TASKDESK_DEMO = '1';
++process.env.TASKDESK_CLAUDE = path.join(dir, 'no-claude');
++
++const store = await import('./store.ts');
++const { callApi } = await import('./tools.ts');
++const { LOCAL_CTX } = await import('./ctx.ts');
++
++test('switching a chat with manual model options to Automatic clears the old options', async () => {
++  const t = store.createTask({ prompt: 'x', cwd: dir, model: 'opus', traits: { effort: 'high', fastMode: true } });
++  store.updateTask(t.id, { lastMode: 'wait', status: 'input', pending: 'done' });
++  const r = await callApi(LOCAL_CTX, 'POST', `/api/tasks/${t.id}/model`, { provider: 'auto', model: 'auto' });
++  assert.equal(r.status, 200, JSON.stringify(r.body));
++  const now = store.getTask(t.id)!;
++  assert.equal(now.route?.pick, 'pending');
++  assert.equal(now.traits, undefined);
++});
+diff --git a/server/routes/tasks.ts b/server/routes/tasks.ts
+index 54be6bc78..df7c10b77 100644
+--- a/server/routes/tasks.ts
++++ b/server/routes/tasks.ts
+@@ -1785,6 +1785,8 @@ export function register(router: Router) {
+               provider: start.provider === 'claude' ? undefined : start.provider,
+               model: start.model,
+               route: { pick: 'pending' },
++              // Automatic picks the model and effort itself: manual options of the model before do not apply.
++              traits: undefined,
+               ...(!isRunning(task.id) ? { liveMessages: engineCan(engineOf(getProvider(start.provider)), 'liveMessages') } : {}),
+             });
+             activity(task.id, 'provider', 'Model: Automatic', { by: byOf(ctx, task.id) });
+diff --git a/web/ModelPicker.tsx b/web/ModelPicker.tsx
+index 7dbf5b922..ec0e2242f 100644
+--- a/web/ModelPicker.tsx
++++ b/web/ModelPicker.tsx
+@@ -554,14 +554,17 @@ export function ModelTrigger({ task, align = 'end' }: { task: Task; align?: 'sta
+               onClose={() => setOpen(false)}
+               onPick={(p, t) => {
+                 const was = task.traits ?? {};
+-                const options = !isAutoPick(p) && t && JSON.stringify(t) !== JSON.stringify(was) ? t : null;
++                const auto = isAutoPick(p);
++                const options = !auto && t && JSON.stringify(t) !== JSON.stringify(was) ? t : null;
+                 if (p.provider === (isAutoPick(current) ? current.provider : real.provider) && p.model === current.model) {
+                   if (options) void api.setTraits(task.id, options, was).catch(failed);
+                   return;
+                 }
+                 // One pick is one undo step (setModel's, with its options): its undo puts back the model and the options
+-                // it changed too, and a Z before the options are sent waits for them.
+-                void api.setModel(task.id, p.provider, p.model, options ? { ...current, traits: was } : current, options ?? undefined).catch(failed);
++                // it changed too, and a Z before the options are sent waits for them. Automatic clears the old options
++                // itself, so the undo carries them too when there were any.
++                const before = (options || auto) && Object.keys(was).length ? { ...current, traits: was } : current;
++                void api.setModel(task.id, p.provider, p.model, before, options ?? undefined).catch(failed);
+               }}
+               onTraits={(t) => void api.setTraits(task.id, t, task.traits ?? {}).catch(failed)}
+             />
+diff --git a/web/dialogs.tsx b/web/dialogs.tsx
+index 7ba7ade3c..39e955a3e 100644
+--- a/web/dialogs.tsx
++++ b/web/dialogs.tsx
+@@ -1007,10 +1007,15 @@ export function TaskModel({ task, onClose, onDone }: { task: Task; onClose: () =
+             auto
+             current={taskPick(task)}
+             onClose={onClose}
+-            onPick={(m) => {
++            onPick={(m, t) => {
+               // Instant: closes and says so at once; a failure is flashed.
++              const was = taskPick(task);
++              const oldTraits = task.traits ?? {};
++              const auto = isAutoPick(m);
++              const traits = !auto && t && JSON.stringify(t) !== JSON.stringify(oldTraits) ? t : undefined;
++              const before = Object.keys(oldTraits).length && (auto || traits !== undefined) ? { ...was, traits: oldTraits } : was;
+               onDone(tr('Model: {model}.', { model: modelName(models, providers, m) }));
+-              api.setModel(task.id, m.provider, m.model, taskPick(task)).catch((e) => onDone(tr('Could not change the model: {error}', { error: (e as Error).message })));
++              api.setModel(task.id, m.provider, m.model, before, traits).catch((e) => onDone(tr('Could not change the model: {error}', { error: (e as Error).message })));
+             }}
+           />
+         </div>
