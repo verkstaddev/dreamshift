@@ -49,7 +49,8 @@ export type LinearNode = {
   state: { name: string; type: string };
   team: { key: string; name: string };
   labels: { nodes: { name: string; color?: string | null; parent?: { name: string } | null }[] };
-  assignee?: { email?: string | null; name?: string | null } | null;
+  /** `isMe`: the key's own user. */
+  assignee?: { email?: string | null; name?: string | null; isMe?: boolean } | null;
   /** In Linear's trash (deleted there): its state still says what it was before. */
   trashed?: boolean | null;
 };
@@ -71,15 +72,15 @@ export function statusOf(state: { name: string; type: string }): IssueStatus {
   }
 }
 
-/** One Linear issue as ours. `personOf`: a person id for an email (or null). Grouped labels read "Size: M". */
-export function fromLinear(n: LinearNode, personOf: (email: string) => string | null): ImportedIssue {
+/** One Linear issue as ours. `personOf`: a person id for its assignee (or null). Grouped labels read "Size: M". */
+export function fromLinear(n: LinearNode, personOf: (email: string, isMe: boolean) => string | null): ImportedIssue {
   const labelColors: Record<string, string> = {};
   const labels = n.labels.nodes.map((l) => {
     const name = clip(l.parent?.name ? `${l.parent.name}: ${l.name}` : l.name, 30);
     if (l.color) labelColors[name] = l.color;
     return name;
   });
-  const assignee = n.assignee?.email ? personOf(n.assignee.email) : null;
+  const assignee = n.assignee?.email ? personOf(n.assignee.email, !!n.assignee.isMe) : null;
   const status = n.trashed ? 'canceled' : statusOf(n.state);
   return {
     ext: { linear: n.id, linearTeam: n.team.key, url: n.url },
@@ -98,7 +99,7 @@ export function fromLinear(n: LinearNode, personOf: (email: string) => string | 
   };
 }
 
-const FIELDS = 'id identifier title description priority dueDate url createdAt state { name type } team { key name } labels { nodes { name color parent { name } } } assignee { email name } trashed';
+const FIELDS = 'id identifier title description priority dueDate url createdAt state { name type } team { key name } labels { nodes { name color parent { name } } } assignee { email name isMe } trashed';
 const QUERY = `query($after: String, $teams: [String!]) { issues(first: 100, after: $after, filter: { state: { type: { nin: ["completed", "canceled", "duplicate"] } }, team: { key: { in: $teams } } }) { nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } } }`;
 const allTeams = (query: string) => query.replace(', $teams: [String!]', '').replace(', team: { key: { in: $teams } }', '');
 const QUERY_ALL = allTeams(QUERY);
@@ -127,9 +128,9 @@ export async function linearTeams(key: string): Promise<{ key: string; name: str
   return d.teams.nodes.map((t) => ({ key: t.key, name: t.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** A person for an email: on a shared server by their git email; alone, everyone is "me". */
-function personByEmail(): (email: string) => string | null {
-  if (!isMultiplayer()) return () => 'me';
+/** A person for a Linear assignee: on a shared server by their git email; alone, only the key's own user is "me". */
+function personByEmail(): (email: string, isMe: boolean) => string | null {
+  if (!isMultiplayer()) return (_email, isMe) => (isMe ? 'me' : null);
   const people = listPeople();
   return (email) => {
     const e = email.toLowerCase();
@@ -463,8 +464,9 @@ function dayInZone(ms: number, tz?: string | null): string | null {
 // The US zone names a text time stamp may end with (RFC 2822), as minutes east of UTC.
 const US_ZONES: Record<string, number> = { est: -300, edt: -240, cst: -360, cdt: -300, mst: -420, mdt: -360, pst: -480, pdt: -420 };
 // A time, then its zone: Z, UTC or GMT (with an offset or not), an offset (±hh, ±hhmm, ±hh:mm) or a US zone name, in
-// brackets too as Notion writes it ("(GMT+5:30)", "(EST)"), and a name in brackets after an offset ("-0500 (EST)").
-const ZONED = /^(.*?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:\s*([ap]m))?)\s*\(?(?:(z)|(?:utc|gmt)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?|([+-])(\d{2})(?::?(\d{2}))?|([ecmp][sd]t))\)?(?:\s*\([a-z]{3,4}\))?$/i;
+// brackets too as Notion writes it ("(GMT+5:30)", "(EST)"), and a name in brackets after an offset ("-0500 (EST)",
+// "GMT-0500 (Eastern Standard Time)").
+const ZONED = /^(.*?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:\s*([ap]m))?)\s*\(?(?:(z)|(?:utc|gmt)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?|([+-])(\d{2})(?::?(\d{2}))?|([ecmp][sd]t))\)?(?:\s*\([^()\r\n]+\))?$/i;
 
 /** The day a date cell names, as written (no zone): ISO, Jira's 16/Dec/26, Excel's 16-Dec-26, US 12/16/2026 or
  *  12-16-2026 (16/12/2026 with `dayFirst`), German 16.12.2026, or text with a year ("Dec 16, 2026", "Wed, 16 Dec 2026"). */
