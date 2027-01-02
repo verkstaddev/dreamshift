@@ -10,6 +10,7 @@ export function canNotify(): 'on' | 'ask' | 'off' {
 }
 
 let seen: Set<string> | null = null;
+const shown = new Map<string, Notification[]>();
 
 const WHY: Record<string, string> = {
   ask: 'has a question',
@@ -50,9 +51,29 @@ export function notifyTeammate(text: string, taskId: string, open?: (id: string)
 /** A system notification about a chat: a click brings the tab forward and opens it (`open`). */
 export function showChat(title: string, opts: NotificationOptions, taskId: string, open?: (id: string) => void) {
   const n = new Notification(title, opts);
+  const list = shown.get(taskId) ?? [];
+  list.push(n);
+  shown.set(taskId, list);
+  const drop = () => {
+    const cur = shown.get(taskId);
+    if (!cur) return;
+    const i = cur.indexOf(n);
+    if (i >= 0) cur.splice(i, 1);
+    if (!cur.length) shown.delete(taskId);
+  };
   n.onclick = () => {
     window.focus();
     open?.(taskId);
     n.close();
+    drop();
   };
+  if (typeof n.addEventListener === 'function') n.addEventListener('close', drop);
+}
+
+/** Take the tab's own system notifications for a task out of the system list (opened in the app). */
+export function closeShown(taskId: string) {
+  const list = shown.get(taskId);
+  if (!list) return;
+  shown.delete(taskId);
+  for (const n of [...list]) n.close();
 }

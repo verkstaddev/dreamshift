@@ -37,6 +37,35 @@ test('a notification about a chat opens it on a click (Needs you and a teammate\
   }
 });
 
+test('opening a task closes the tab\'s own system notification for it too, not only Web Push ones', async () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved = { Notification: g.Notification, window: g.window };
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let closed = 0;
+  g.Notification = class {
+    onclick: (() => void) | null = null;
+    addEventListener() {}
+    close() { closed++; }
+  };
+  g.window = { isSecureContext: true, focus() {}, PushManager: function () {} };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    writable: true,
+    value: { userAgent: 'Mozilla/5.0 Chrome/120', serviceWorker: { getRegistration: async () => ({ getNotifications: async () => [] }), addEventListener() {}, removeEventListener() {} } },
+  });
+  try {
+    showChat('Deploy is done', { tag: 'taskdesk-t-clear' }, 't-clear');
+    const { clearShown } = await import('./webpush.ts');
+    await clearShown('t-clear');
+    assert.equal(closed, 1);
+  } finally {
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+    else delete g.navigator;
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete g[k];
+    else g[k] = v;
+  }
+});
+
 test('a chat that lands in Needs input because it was stopped is not announced, as server push.ts shouldNotify', () => {
   const stopped = (id: string) => ({ id, pending: 'stopped' }) as Task;
   const done = (id: string) => ({ id, pending: 'done' }) as Task;

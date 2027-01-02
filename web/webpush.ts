@@ -2,6 +2,7 @@
 // this browser subscribes, so a task that needs the person reaches them also with no Dreamshift tab open. The desktop
 // app does not use it (it has its own window to bring forward).
 import { api } from './api.ts';
+import { closeShown } from './notify.ts';
 
 const inElectron = typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron');
 
@@ -90,6 +91,7 @@ export async function stopWebPush(): Promise<void> {
 
 /** The task's notification is stale (it was opened here): take it from the system's list. */
 export async function clearShown(taskId: string): Promise<void> {
+  closeShown(taskId);
   if (!webPushPossible()) return;
   const reg = await navigator.serviceWorker.getRegistration('/');
   for (const n of (await reg?.getNotifications({ tag: `taskdesk-${taskId}` })) ?? []) n.close();
