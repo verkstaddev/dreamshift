@@ -15,6 +15,15 @@ export function tabTarget(at: number, count: number, back: boolean): number | nu
   return null;
 }
 
+/** On open, the dialog itself takes the focus unless a field inside it already has it (for example, `autoFocus`, which
+ *  React applies before this effect), so typing starts in that field and not on the dialog box. */
+export function focusOnOpen(
+  box: { contains(node: unknown): boolean; focus(options?: { preventScroll?: boolean }): void } | null,
+  active: unknown,
+): void {
+  if (box && !box.contains(active)) box.focus({ preventScroll: true });
+}
+
 /** On a keydown inside `box`: Tab past its last control comes back to its first (⇧Tab the other way). */
 export function trapTab(e: { key: string; shiftKey: boolean; defaultPrevented: boolean; preventDefault: () => void }, box: HTMLElement | null) {
   if (e.key !== "Tab" || e.defaultPrevented || !box) return;

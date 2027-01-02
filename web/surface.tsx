@@ -5,7 +5,7 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "./ui/parts.tsx";
-import { trapTab } from "./focustrap.ts";
+import { focusOnOpen, trapTab } from "./focustrap.ts";
 import { useT } from "./i18n.ts";
 
 // Settings beside the chat (⇧⌘,): a key belongs to Settings only while the person works in it (the focus, or the last
@@ -73,7 +73,7 @@ export function Surface({ className = "", onClose, children, ref, onKeyDown, ...
   return (
     <DialogRoot open modal={false}>
       <div className="scrim" data-state="open" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <DialogContent ref={setRef} aria-modal="true" className={`dialog outline-none ${className}`} aria-describedby={undefined} aria-labelledby={rest["aria-labelledby"]} onEscapeKeyDown={keep} onPointerDownOutside={keep} onInteractOutside={keep} onFocusOutside={keep} onOpenAutoFocus={(e) => (e.preventDefault(), box.current?.focus({ preventScroll: true }))} onKeyDown={(e) => (onKeyDown?.(e), trapTab(e, box.current))} {...rest}>
+        <DialogContent ref={setRef} aria-modal="true" className={`dialog outline-none ${className}`} aria-describedby={undefined} aria-labelledby={rest["aria-labelledby"]} onEscapeKeyDown={keep} onPointerDownOutside={keep} onInteractOutside={keep} onFocusOutside={keep} onOpenAutoFocus={(e) => (e.preventDefault(), focusOnOpen(box.current, document.activeElement))} onKeyDown={(e) => (onKeyDown?.(e), trapTab(e, box.current))} {...rest}>
           {children}
         </DialogContent>
       </div>
