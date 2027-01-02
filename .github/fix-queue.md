@@ -1,12 +1,12 @@
 # Fix branch queue
 
-Updated: round 64, 2027-01-02.
+Updated: round 65, 2027-01-02.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (40), all rebased on upstream master `42173f7b`:
+Ordered fix branches (43), all rebased on upstream master `609a92fd`:
 1. `fix/framecheck-csp-ancestors` - #9348, claimed, ready to open first
 2. `fix/discord-table-urls` - #9349, claimed, ready to open next
 3. `fix/suite-load-races` - queued
@@ -47,6 +47,9 @@ Ordered fix branches (40), all rebased on upstream master `42173f7b`:
 38. `fix/restore-image-refs` - queued, new in round 64 (editing or rewinding a message with images removed its inline image labels and numbered restored images behind those already in the reply box)
 39. `fix/svg-avif-preview` - queued, new in round 64 (SVG and AVIF images in messages, quotes and artifact cards showed as file names instead of previews)
 40. `fix/older-load-error` - queued, new in round 64 (a failed load of older chat turns showed no error and looked like the start of history)
+41. `fix/dialog-open-focus` - queued, new in round 65 (opening a dialog took focus from an autoFocus field, so typing started nowhere)
+42. `fix/bot-panel-reload` - queued, new in round 65 (a Bot details panel closed on a wide screen reopened after every reload; narrow screens must still start closed)
+43. `fix/drop-overlay-dragleave` - queued, new in round 65 (a dragleave without Files left the file-drop overlay stuck over the chat)
 
 Master test fixes (round 54): `server/channels.test.ts` disables the real agent CLI; `server/discord.test.ts` waits for the forwarded message delivery before the away catch-up test.
 
@@ -69,6 +72,8 @@ Round 62: upstream moved to `c11b4b668`; all 28 queue branches were rebased onto
 Round 63: upstream moved to `8ba20ec`; all 28 queue branches were rebased onto it. `fix/pr-query-full-link`, `fix/aria-keys-ctrl-shift` and `fix/media-retry-fragment` each fail their focused test without the fix and pass with it. #8770 and #8774 stay open with the same labels, green, mergeable unknown, and no new maintainer reply, so no PR slots are free. New branch `fix/settings-save-rollback` rolls back a settings switch and shows the error when its save fails; `fix/fileview-root-names` opens root-level known files and dotfiles from chat paths; `fix/provider-drag-anchor` anchors provider drag slots to the list box. Each new test fails with only its production fix reverted and passes with it.
 
 Round 64: upstream moved to `42173f7b`; all 28 queue branches were rebased onto it. `fix/mail-addr-quote`, `fix/picker-name-attr-gt` and `fix/download-profile-root-boundary` each fail their focused test without the fix and pass with it. #8770 and #8774 stay open with the same labels, green, mergeable unknown, and no new maintainer reply, so no PR slots are free. New branch `fix/restore-image-refs` keeps inline image labels and renumbers them when editing or rewinding a message; `fix/svg-avif-preview` shows SVG and AVIF images in messages, quotes and artifact cards; `fix/older-load-error` shows an error and settles the pending load when older chat turns fail to load. Each new test fails with only its production fix reverted and passes with it.
+
+Round 65: upstream moved to `609a92fd`; all 28 queue branches were rebased onto it. `fix/instructions-cut-emoji`, `fix/teammate-note-ownerless` and `fix/sendlater-sunday-presets` each fail their focused test without the fix and pass with it. #8770 and #8774 stay open with the same labels, green, mergeable unknown, and no new maintainer reply, so no PR slots are free. New branch `fix/dialog-open-focus` keeps focus in an autoFocus field when a dialog opens; `fix/bot-panel-reload` keeps a closed Bot details panel closed after a reload while narrow screens still start closed; `fix/drop-overlay-dragleave` clears the file-drop overlay when dragleave has no files. Each new test fails with only its production fix reverted and passes with it.
 
 Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311); #8930 was fixed by #9355.
 Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226), `fix/acp-version-prerelease` (#9218, PR #9223), `fix/wsl-local-caller-error` (#8807, PR #9076), `fix/reminder-unicode-digits` (#7682, PR #9208), `fix/undo-done-date` (#8924, PR #9229), `fix/backup-restore-example` (#7692, PR #9073), `fix/devserver-stopped-port` (#9126, PR #9306), `fix/nonlatin-layout-shortcuts` (#9200, PR #9211).
