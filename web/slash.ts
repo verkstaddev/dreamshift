@@ -135,8 +135,9 @@ export function slashAction(text: string, list: Slash[]): { slash: Slash; args: 
   const name = p.name.toLowerCase();
   const slash = list.find((s) => s.name.toLowerCase() === name || s.aliases?.some((a) => a.toLowerCase() === name));
   if (!slash || slash.run.kind === "agent") return null;
-  // /compact with instructions: Claude Code compacts with them (the message goes to the agent).
-  if (slash.name === "compact" && p.args) return null;
+  // A button takes no text: words after it are a message, never a command whose text is dropped. /compact with
+  // instructions is the one exception: it goes to the agent (isAgentCommand below).
+  if (p.args) return null;
   return { slash, args: p.args };
 }
 
@@ -146,5 +147,8 @@ export function isAgentCommand(text: string, session: SessionCommand[] | null | 
   const p = parseSlash(text);
   if (!p) return false;
   const name = p.name.toLowerCase();
+  // Text after a Dreamshift button command (/clear ...) is a normal message, also when the session lists that name;
+  // only /compact takes instructions that go to the agent.
+  if (p.args && name !== "compact" && Object.entries(MAPPED).some(([n, m]) => n === name || m.aliases?.some((a) => a.toLowerCase() === name))) return false;
   return (session?.length ? session : AGENT_DEFAULTS).some((c) => c.name.toLowerCase() === name || c.aliases?.some((a) => a.toLowerCase() === name)) || name === "compact";
 }

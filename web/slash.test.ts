@@ -77,6 +77,33 @@ test("the server sends a known command to the agent as typed; other text startin
   assert.equal(isAgentCommand("/INIT", null), true);
 });
 
+test("text after a Dreamshift button command stays a message: it neither runs the button nor goes to the agent", () => {
+  const list = slashList(session);
+  const withButtons = shownCommands([
+    ...session,
+    { name: "clear", description: "Clear" },
+    { name: "model", description: "Model" },
+    { name: "status", description: "Status" },
+  ]);
+  for (const text of [
+    "/clear the cache folder and run the build again",
+    "/CLEAR all",
+    "/reset this chat",
+    "/new chat about billing",
+    "/help me fix the login page",
+    "/undo the last change in app.ts",
+    "/continue with the tests please",
+    "/status of the deploy?",
+    "/model gpt-5",
+    "/cost report for December",
+  ]) {
+    assert.equal(slashAction(text, list), null, `slashAction ${text}`);
+    assert.equal(isAgentCommand(text, withButtons), false, `isAgentCommand ${text}`);
+  }
+  assert.equal(slashAction("/clear", list)?.slash.run.kind, "clear");
+  assert.equal(isAgentCommand("/compact keep the API notes", session), true);
+});
+
 test("an MCP prompt whose name ends in ' (MCP)' is recognized as the session's command", () => {
   const list = shownCommands([{ name: "mcp__demo__ask (MCP)", description: "Ask the demo server" }]);
   assert.deepEqual(parseSlash("/mcp__demo__ask (MCP)"), { name: "mcp__demo__ask (MCP)", args: "" });
