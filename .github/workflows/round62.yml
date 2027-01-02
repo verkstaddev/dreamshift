@@ -1,0 +1,44 @@
+name: round62
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rebase queue branches and create round 62 branches
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          cp -r .github/round62 /tmp/round62
+          git fetch -q https://github.com/dreamshiftdev/dreamshift.git '+refs/heads/master:refs/remotes/up/master'
+          BASE=$(git rev-parse refs/remotes/up/master)
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          git merge --no-ff --no-edit "$BASE" -m "Merge remote-tracking branch 'refs/remotes/up/master'"
+          git push -q origin "HEAD:master"
+          BRANCHES=$(sed -n 's/^[0-9][0-9]*\. `\(fix\/[^`]*\)`.*/\1/p' .github/fix-queue.md | head -n 28)
+          test "$(echo "$BRANCHES" | wc -l)" -eq 28
+          : > /tmp/old.tsv
+          for b in $BRANCHES; do old=$(git rev-parse "refs/remotes/origin/$b"); echo "$b $old" >> /tmp/old.tsv; done
+          while read -r b old; do
+            git checkout -q -B "$b" "$BASE"
+            git cherry-pick "$old" >/dev/null
+            git push -q --force origin "HEAD:refs/heads/$b"
+            echo "PUSHED $b $(git rev-parse HEAD)"
+          done < /tmp/old.tsv
+          for pair in "palette fix/palette-pr-task-open Command palette: open a PR task from a list page or Settings" "notify fix/close-tab-notification Close the tab's notification when its task is opened" "scroll fix/sidebar-reveal-layout Sidebar: reveal the selected chat after the list layout changes"; do
+            set -- $pair
+            n=$1; b=$2; shift 2; msg="$*"
+            git checkout -q -B "$b" "$BASE"
+            git apply --check "/tmp/round62/$n.patch"
+            git apply "/tmp/round62/$n.patch"
+            git add -A
+            git diff --cached --check
+            git commit -q -m "$msg"
+            git push -q --force origin "HEAD:refs/heads/$b"
+            echo "PUSHED $b $(git rev-parse HEAD)"
+          done
