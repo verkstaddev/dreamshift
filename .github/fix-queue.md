@@ -1,12 +1,12 @@
 # Fix branch queue
 
-Updated: round 61, 2027-01-02.
+Updated: round 62, 2027-01-02.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (31), all rebased on upstream master `8d0d57f50`:
+Ordered fix branches (34), all rebased on upstream master `c11b4b668`:
 1. `fix/framecheck-csp-ancestors` - #9348, claimed, ready to open first
 2. `fix/discord-table-urls` - #9349, claimed, ready to open next
 3. `fix/suite-load-races` - queued
@@ -38,6 +38,9 @@ Ordered fix branches (31), all rebased on upstream master `8d0d57f50`:
 29. `fix/settings-search-action-words` - queued, new in round 61 ("change language" and other action words hid the setting in settings search)
 30. `fix/newchat-files-only-start` - queued, new in round 61 (New chat could not start with only an attachment or picked element)
 31. `fix/model-switch-options` - queued, new in round 61 (switching a chat to Automatic kept the old model options; the Command-K model dialog ignored the new model's saved options)
+32. `fix/palette-pr-task-open` - queued, new in round 62 (picking a chat found by its pull request left To-dos, Later, Settings or another list page on screen)
+33. `fix/close-tab-notification` - queued, new in round 62 (opening a task closed Web Push notifications but left the tab's own system notification in the list)
+34. `fix/sidebar-reveal-layout` - queued, new in round 62 (clearing a search, changing a filter or sort, or folding a folder could hide the selected chat row in the sidebar)
 
 Master test fixes (round 54): `server/channels.test.ts` disables the real agent CLI; `server/discord.test.ts` waits for the forwarded message delivery before the away catch-up test.
 
@@ -54,6 +57,8 @@ Round 59: upstream moved to `64d744035`; all queue branches were rebased. #8770 
 Round 60: upstream stayed at `64d744035`; #8770 and #8774 stay open and green with the same labels and no new maintainer reply, so no PR slots are free. `fix/suite-load-races`, `fix/gate-job-timezone` and `fix/codex-stop-hang` each fail their focused test without the fix and pass with it. New branch `fix/archive-bot-name-search` finds archived Bot chats by the Bot name on the row; `fix/desktop-stopped-notify` keeps stopped tasks quiet in the desktop watcher; `fix/loop-limit-queued-unread` returns follow-ups taken between tool calls to Queued after a usage limit. Each new test fails with only its production fix reverted and passes with it.
 
 Round 61: upstream moved to `8d0d57f50`; all 28 queue branches were rebased onto it. `fix/todo-j-after-remove`, `fix/restart-unread` and `fix/compaction-reasoning` each fail their focused test without the fix and pass with it. #8770 and #8774 stay open and green with the same labels and no new maintainer reply, so no PR slots are free. New branch `fix/settings-search-action-words` ignores action words like "change" and "turn off" around a setting name; `fix/newchat-files-only-start` lets New chat start with only an attachment or picked element; `fix/model-switch-options` clears old model options on Automatic and keeps a model's saved options on a pick. Each new test fails with only its production fix reverted and passes with it.
+
+Round 62: upstream moved to `c11b4b668`; all 28 queue branches were rebased onto it. `fix/inbox-snippet-emoji-cut`, `fix/ansi-reset-code` and `fix/calendar-invalid-date` each fail their focused test without the fix and pass with it. #8770 and #8774 stay open with the same labels, green, mergeable clean, and no new maintainer reply, so no PR slots are free. New branch `fix/palette-pr-task-open` opens a chat found by its pull request from a list page or Settings; `fix/close-tab-notification` closes the tab's own system notification when its task opens; `fix/sidebar-reveal-layout` keeps the selected row in view after the sidebar layout changes. Each new test fails with only its production fix reverted and passes with it.
 
 Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311); #8930 was fixed by #9355.
 Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226), `fix/acp-version-prerelease` (#9218, PR #9223), `fix/wsl-local-caller-error` (#8807, PR #9076), `fix/reminder-unicode-digits` (#7682, PR #9208), `fix/undo-done-date` (#8924, PR #9229), `fix/backup-restore-example` (#7692, PR #9073), `fix/devserver-stopped-port` (#9126, PR #9306), `fix/nonlatin-layout-shortcuts` (#9200, PR #9211).
