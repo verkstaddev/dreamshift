@@ -1,0 +1,57 @@
+name: round59
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sync master to 64d744035, rebase queue branches, create new branches
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch --no-tags https://github.com/dreamshiftdev/dreamshift.git master:refs/remotes/up/master || { echo "::error::fetch upstream failed"; exit 1; }
+          BASE=$(git rev-parse refs/remotes/up/master)
+          echo "BASE=$BASE"
+          [ "$BASE" = "64d744035d4f0b824efbe541333345a25c309718" ] || { echo "::error::upstream master moved to $BASE"; exit 1; }
+          git checkout -q -B master origin/master
+          git merge --no-ff --no-edit -q refs/remotes/up/master || { echo "::error::merge upstream failed"; exit 1; }
+          git push origin master || { echo "::error::push master failed"; exit 1; }
+          for b in fix/framecheck-csp-ancestors fix/discord-table-urls fix/suite-load-races fix/gate-job-timezone fix/codex-stop-hang fix/todo-j-after-remove fix/restart-unread fix/compaction-reasoning fix/inbox-snippet-emoji-cut fix/ansi-reset-code fix/calendar-invalid-date fix/pr-query-full-link fix/aria-keys-ctrl-shift fix/media-retry-fragment fix/mail-addr-quote fix/picker-name-attr-gt fix/download-profile-root-boundary fix/instructions-cut-emoji fix/teammate-note-ownerless fix/sendlater-sunday-presets fix/issuekey-single-letter fix/cron-next-run-60s; do
+            git fetch -q origin "refs/heads/$b:refs/remotes/origin/$b" || { echo "::error::fetch $b failed"; exit 1; }
+            git checkout -q -B "$b" "refs/remotes/origin/$b"
+            git rebase -q refs/remotes/up/master || { echo "::error::rebase $b failed"; exit 1; }
+            git push -q --force origin "HEAD:refs/heads/$b" || { echo "::error::push $b failed"; exit 1; }
+            echo "PUSHED $b $(git rev-parse HEAD)"
+          done
+          echo "H4sIAAAAAAACA5VWbVPjNhD+nl+xl+kcziRxoASSg0m5XKAdZuDKFPqJYTjFXicutuRK8gUK/PeuXhLnjXv5YoK0Wu0++zy7itMkgXZ7kmpgnRmOOypjahpqVDrUCsaba7WUx/gIY7Yf7e/u9pMwPOx/2DvoJn2Evd3dw2631m63t3mrNZvNrR4/foR2r9c6hCZ99/eB/jdbQV1PERTKryjpD48VMHjgYsYhEnnOeAxagLFhE+SUgAL9VGB8DIIWJfl41KA0kzrlNQDaJ186xH9LlgWpGppDI+coqHfOP5/f1FvAyyxrtEDLEhvHNXg1n1rTh2McskSTbwanElmupmmiYVxqLaqg6MonE2qOSlFkR0DgckxtTLLkyobsz3AhYSJQrWRCYQQNGPwGz7UmkFuuNGQpfQZggbug34Ei76ngFN/CZkZ3fLJ+lTGdElI+PxXcGjOAMAz9wZZbeAbOcoqxHmXIJN0co4pkWmgyodWRXYXXdetcxJhtWF/a1U1rQkSXasP82i17+zuXSkKIBC4fi7dIwMde79gYLU4Ri+ibiCw2xSDQCViPa5rFBCNLeb01Pze6OBv+BSzLqiWJCumGaaogmjJdbXCc2RVgY1FSbdMsS/mk2p9iVlBpIUkf7YWZmKQcCipcZVPy2JWTqqWNNz5BICtWFMT3yo7SJG6WaCtnDxiiKSgoT7Xkz+FnoDA2MRaZeDqptm0xYFLo9sGyb7paYiGktpieYoT5GGXdg+3ItaYKS69hZOoTGPRblncNJ4sWfFnah1+ejcXrF1e2b8vL+VriJ7lMWKaQfK6arrl9NZ83Q/SMqPswT0LXV4gL4QO1qdac1c7Xt/VP6i1YpOEBsbAwD6/OSZ5UEHI/F9uiMTRNY2jWfJ9iHC5HV1BI8kEynAqFlvpgmxYVfgcCMmjsANFNYiQmPP0PY9uxbIuz3nfUvIUsNQBYbwCrqq4EGRX39zHm4v6eqQd33YbghrTjGJQL31hJfUZ4Vf1iyv/MQlQwqfDaIErwbPVPeHwvACYninbrtpPGb0ybtUEznzEY7+3G3V97URj2WP+wH7Oo9+aM2TJe3GTZ2z9o9aFp/nwwowUfnSZK7ni8zvkjauCSJO9IdQQWgdu7xhHlam390rHLraqQrfgAitD8CLW4EDOUIxJy4AB2VtYFmRnnYUKJBoGytVZbzsFgMHB+X17IgGUpLSviucgxCJg9x9440nC3pgkE79ylxseKQKxt3c2cBhFTl5JbqR/X2gCdDixUYRtUSvHL0iJFNR1lrIwRRtR8wJupRSPLITBE8yNwc8Q1QnODic1F5LAz0XhXdXj/nqA0EK9F1rSRDecTVLMH8s0FuNrNhDTvBDukDc0kVpOY2hh+tcN7PqqdVO2cIWXGUhT0fghX0/YXLidvjE0qgpPEHyP0+qL7NhKFtU4DY8zEjNJvuvS3pkhl8/97ys115Kzh1bxM6F1i6d09bB0Qvbs9YvkWem/pxBXDfechRrsf3ur2Dl5sKPBSEbcw3K5agnG0xLBikYLt68c/KAuH7c2PPawC/wCgR0zDlICZ51POsqq+dLWgoiJf7qtWaqZgzAUzv1Xw7KkqtePRSpXtiYlYqeda4QxLbYLv1rn75/gfjGjacIIaVXA5vLo6O2145d7yFuR3Vr58ReP5z2p8C+x+Yf5CPAkz5BOS5ckCkCMY/nH2+eb+9Oz34d8XN9fzsCJ7WfS9RhT9bJDm0KbCLYn/B4WHBVWBDAAA" | base64 -d | gzip -d > /tmp/r59-slash.patch
+          echo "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" | base64 -d | gzip -d > /tmp/r59-store.patch
+          echo "H4sIAAAAAAACA7VVS3PbNhC+61esaSsiRyJFvawHR3Vy8PTUXppbpzOCyKWFMQ0oBCjZrf3fuwBIxnYjJT3kQhKP/fb1fcuM5zmE4R3XwIYKywOWw0ymB47HSKPSkVawPXHQ4SLDR5jPF7MsnkyXURQvlmy8WM4YjOL4ejrthGF4ErfT7/dPY3/8COF4NhrMoW9eS6ANc+b3RPWwxRJyWT4wrVagd0gnjxq2qHiG8CsKLFkBaiePCvzROJrB/d0AhNRgFkFvAH4A6186AMAU+dcRfqlY4TvI3y2+tRtAr0bzCMLrBbRR4/WC5Ifsr2oAa3tlNr9rGU7e+U3816vAQvkT+g4MVvjjWXTbDLrGsn/OMo5G4xOm9MEEVOJLJTVm0AWVsgKJKE+m7wNghZLvuvFdd98OdBb/70C9ruuT3XaxQhsoV5YqjgzMxW378WIenRMMo4uYai4FHLneyUpDxkkxqqaY+ZJH4Ujof0pTWQnNxR38jaU0Lr0rCD3n04vhymsZCP90snMC/Jb2Gtnh5BqRZfl1FLHZOB0v4univOxOKc6J7Xo6N2Izr4URGz7uZakhr4RL/U3NDytwRRpAKjNcgdKlyfiZWJFhzgVmA8iYxtEynsIaclYYzr+Yx3AIn84XVIri6U1ViVIiAyJVJolmtqzHHZYISIk8OWNTaLk3oKR9f3OzCVaNt7YjPfW+J5s4CePEE1Kgt6nduxWdJUmygR2xWNkh4zKOjOAI9e2YMef7gnHR1sVk9p/ZxPUKNq/FvDGxtCOqOepu7F43Msz/Kb4SeKdgzYui1nHt1KmZSvk1KKupBqVLKmulRRVrxBWZsqdSKNOSJvI1DO/c55DbGe9vWYluErq7NvQ1XHy1+fAB/Ivhn/HlzV/DVzbw/Az+AdbrNcTmjr3y5kYQwE3DsM8E62t5rwIwnC0K65Ln4FuHF4RidgMoUVelo1viBDGfWEHMp/T6SYKAxq2yYb3YZ4EaVINg57sJt61LAIoA6mr6vzG9i9hW+YfADcozd4WrNxYK7TWV8oBGkI2DGv6ZCGSSFCg07JiimQsPTDw14mSOei5vklJMW7mmQXlLf9loPLntU2p0SkMuimNaxV5APIP+a1lbqnq3fS9q/f5hVEz9rt1skTDQsVxyCuUecW+XbXAMHqpC832BIHNzxEuwGgffu7wk7+TcWxFLJ9OGrhTdJIg6/wJMVlMe8AgAAA==" | base64 -d | gzip -d > /tmp/r59-doc.patch
+          git checkout -q -B "fix/slash-args-message" "$BASE"
+          git apply --check /tmp/r59-slash.patch || { echo "::error::apply check fix/slash-args-message failed"; exit 1; }
+          git apply /tmp/r59-slash.patch
+          git add web/slash.ts web/slash.test.ts
+          git diff --cached --check || { echo "::error::diff check failed"; exit 1; }
+          git commit -q -m "Chat: keep words after a slash button command as a message"
+          git push -q --force origin "HEAD:refs/heads/fix/slash-args-message" || { echo "::error::push fix/slash-args-message failed"; exit 1; }
+          echo "PUSHED fix/slash-args-message $(git rev-parse HEAD)"
+          git checkout -q -B "fix/own-sessions-read-error" "$BASE"
+          git apply --check /tmp/r59-store.patch || { echo "::error::apply check fix/own-sessions-read-error failed"; exit 1; }
+          git apply /tmp/r59-store.patch
+          git add server/store.ts server/ownsessions.test.ts
+          git diff --cached --check || { echo "::error::diff check failed"; exit 1; }
+          git commit -q -m "Store: never overwrite own-sessions.json after a failed read"
+          git push -q --force origin "HEAD:refs/heads/fix/own-sessions-read-error" || { echo "::error::push fix/own-sessions-read-error failed"; exit 1; }
+          echo "PUSHED fix/own-sessions-read-error $(git rev-parse HEAD)"
+          git checkout -q -B "fix/excel-general-percent" "$BASE"
+          git apply --check /tmp/r59-doc.patch || { echo "::error::apply check fix/excel-general-percent failed"; exit 1; }
+          git apply /tmp/r59-doc.patch
+          git add server/docview.ts server/docview.test.ts
+          git diff --cached --check || { echo "::error::diff check failed"; exit 1; }
+          git commit -q -m "Excel preview: scale General% by 100 like Excel"
+          git push -q --force origin "HEAD:refs/heads/fix/excel-general-percent" || { echo "::error::push fix/excel-general-percent failed"; exit 1; }
+          echo "PUSHED fix/excel-general-percent $(git rev-parse HEAD)"
