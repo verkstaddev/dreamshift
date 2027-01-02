@@ -258,8 +258,8 @@ export function useAttachments(hooks: RefHooks = {}, keep?: string, initialFiles
       depth.current += 1;
       setDragging(true);
     },
-    onDragLeave: (e: React.DragEvent) => {
-      if (!hasFiles(e)) return;
+    onDragLeave: () => {
+      // Pair every dragenter that showed the overlay, even when the leave event has no file types left.
       depth.current = Math.max(0, depth.current - 1);
       if (!depth.current) setDragging(false);
     },
