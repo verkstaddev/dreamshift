@@ -1007,10 +1007,15 @@ export function TaskModel({ task, onClose, onDone }: { task: Task; onClose: () =
             auto
             current={taskPick(task)}
             onClose={onClose}
-            onPick={(m) => {
+            onPick={(m, t) => {
               // Instant: closes and says so at once; a failure is flashed.
+              const was = taskPick(task);
+              const oldTraits = task.traits ?? {};
+              const auto = isAutoPick(m);
+              const traits = !auto && t && JSON.stringify(t) !== JSON.stringify(oldTraits) ? t : undefined;
+              const before = Object.keys(oldTraits).length && (auto || traits !== undefined) ? { ...was, traits: oldTraits } : was;
               onDone(tr('Model: {model}.', { model: modelName(models, providers, m) }));
-              api.setModel(task.id, m.provider, m.model, taskPick(task)).catch((e) => onDone(tr('Could not change the model: {error}', { error: (e as Error).message })));
+              api.setModel(task.id, m.provider, m.model, before, traits).catch((e) => onDone(tr('Could not change the model: {error}', { error: (e as Error).message })));
             }}
           />
         </div>

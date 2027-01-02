@@ -554,14 +554,17 @@ export function ModelTrigger({ task, align = 'end' }: { task: Task; align?: 'sta
               onClose={() => setOpen(false)}
               onPick={(p, t) => {
                 const was = task.traits ?? {};
-                const options = !isAutoPick(p) && t && JSON.stringify(t) !== JSON.stringify(was) ? t : null;
+                const auto = isAutoPick(p);
+                const options = !auto && t && JSON.stringify(t) !== JSON.stringify(was) ? t : null;
                 if (p.provider === (isAutoPick(current) ? current.provider : real.provider) && p.model === current.model) {
                   if (options) void api.setTraits(task.id, options, was).catch(failed);
                   return;
                 }
                 // One pick is one undo step (setModel's, with its options): its undo puts back the model and the options
-                // it changed too, and a Z before the options are sent waits for them.
-                void api.setModel(task.id, p.provider, p.model, options ? { ...current, traits: was } : current, options ?? undefined).catch(failed);
+                // it changed too, and a Z before the options are sent waits for them. Automatic clears the old options
+                // itself, so the undo carries them too when there were any.
+                const before = (options || auto) && Object.keys(was).length ? { ...current, traits: was } : current;
+                void api.setModel(task.id, p.provider, p.model, before, options ?? undefined).catch(failed);
               }}
               onTraits={(t) => void api.setTraits(task.id, t, task.traits ?? {}).catch(failed)}
             />

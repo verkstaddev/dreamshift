@@ -1785,6 +1785,8 @@ export function register(router: Router) {
               provider: start.provider === 'claude' ? undefined : start.provider,
               model: start.model,
               route: { pick: 'pending' },
+              // Automatic picks the model and effort itself: manual options of the model before do not apply.
+              traits: undefined,
               ...(!isRunning(task.id) ? { liveMessages: engineCan(engineOf(getProvider(start.provider)), 'liveMessages') } : {}),
             });
             activity(task.id, 'provider', 'Model: Automatic', { by: byOf(ctx, task.id) });
