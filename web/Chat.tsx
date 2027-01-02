@@ -2280,16 +2280,26 @@ export const Chat = memo(function Chat(props: {
     if (drawnRef.current >= itemsLenRef.current && olderRef.current > 0 && onOlderRef.current) {
       moreAfterLoad.current = true;
       setOlderBusy(true);
-      onOlderRef.current().catch(() => (moreAfterLoad.current = false)).finally(() => setOlderBusy(false));
+      onOlderRef.current()
+        .catch((e: Error) => {
+          moreAfterLoad.current = false;
+          flashNote(e.message || tr("The chat did not load"));
+        })
+        .finally(() => setOlderBusy(false));
       return;
     }
     setCount((c) => moreCount(Math.max(c, drawnRef.current), itemsLenRef.current));
   }, []);
   useEffect(() => {
-    if (!moreAfterLoad.current || drawnRef.current >= itemsLenRef.current) return;
-    moreAfterLoad.current = false;
-    setCount((c) => moreCount(Math.max(c, drawnRef.current), itemsLenRef.current));
-  }, [items.length]);
+    if (!moreAfterLoad.current) return;
+    if (drawnRef.current < itemsLenRef.current) {
+      moreAfterLoad.current = false;
+      setCount((c) => moreCount(Math.max(c, drawnRef.current), itemsLenRef.current));
+    } else if (olderRef.current === 0) {
+      // The page came back with no new rows (for example, only hidden events): the next live event must not draw more.
+      moreAfterLoad.current = false;
+    }
+  }, [items.length, older]);
   // A jump to a row that was not drawn yet (scrollToEvent): once it is drawn.
   useEffect(() => {
     const j = pendingJump.current;
