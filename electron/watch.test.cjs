@@ -14,6 +14,21 @@ test('freshOf: the first read only remembers', () => {
   assert.deepEqual(two.fresh.map((t) => t.id), ['b']);
 });
 
+test('freshOf: a task the person stopped is not announced, but waits again when it leaves and comes back', () => {
+  const first = W.freshOf(null, []);
+  const next = W.freshOf(first.ids, [
+    { id: 'stopped', title: 'Stopped by me', pending: 'stopped', asking: false },
+    { id: 'done', title: 'Done', pending: 'done', asking: false },
+  ]);
+  assert.deepEqual(next.fresh.map((t) => t.id), ['done']);
+  const idle = W.freshOf(next.ids, [{ id: 'done', title: 'Done', pending: 'done', asking: false }]);
+  assert.deepEqual(idle.fresh, []);
+  assert.deepEqual(W.freshOf(idle.ids, [
+    { id: 'done', title: 'Done', pending: 'done', asking: false },
+    { id: 'stopped', title: 'Stopped by me', pending: 'done', asking: false },
+  ]).fresh.map((t) => t.id), ['stopped']);
+});
+
 test('nextDelay: a minute, doubled after failures, at most 15 minutes', () => {
   assert.equal(W.nextDelay(0), 60_000);
   assert.equal(W.nextDelay(1), 120_000);

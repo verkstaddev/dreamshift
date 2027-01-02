@@ -11,7 +11,9 @@
  */
 function freshOf(seen, list) {
   const ids = new Set(list.map((t) => t.id));
-  return { fresh: seen ? list.filter((t) => !seen.has(t.id)) : [], ids };
+  // A stopped task is the person's own action: do not announce it, as the web tab (web/notify.ts) and server push
+  // (server/push.ts `shouldNotify`) do.
+  return { fresh: seen ? list.filter((t) => !seen.has(t.id) && t.pending !== 'stopped') : [], ids };
 }
 
 const MINUTE = 60_000;
