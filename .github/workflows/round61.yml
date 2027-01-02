@@ -1,0 +1,44 @@
+name: round61
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rebase queue branches and create round 61 branches
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          BASE=30d2a100f4731e7712acb9ee98c4844d45b38780
+          git fetch -q https://github.com/dreamshiftdev/dreamshift.git '+refs/heads/master:refs/remotes/up/master'
+          test "$(git rev-parse refs/remotes/up/master)" = "$BASE" || { echo "::error::upstream master moved"; exit 1; }
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          git merge --no-ff --no-edit "$BASE" -m "Merge remote-tracking branch 'refs/remotes/up/master'"
+          git push -q origin "HEAD:master"
+          BRANCHES=$(sed -n 's/^[0-9][0-9]*\. `\(fix\/[^`]*\)`.*/\1/p' .github/fix-queue.md | head -n 28)
+          test "$(echo "$BRANCHES" | wc -l)" -eq 28
+          : > /tmp/old.tsv
+          for b in $BRANCHES; do old=$(git rev-parse "refs/remotes/origin/$b"); echo "$b $old" >> /tmp/old.tsv; done
+          while read -r b old; do
+            git checkout -q -B "$b" "$BASE"
+            git cherry-pick "$old" >/dev/null
+            git push -q --force origin "HEAD:refs/heads/$b"
+            echo "PUSHED $b $(git rev-parse HEAD)"
+          done < /tmp/old.tsv
+          for pair in "settings fix/settings-search-action-words Settings search: ignore action words around a setting name" "files fix/newchat-files-only-start New chat: start with only an attached file or picked element" "model fix/model-switch-options Model switch: Automatic clears old options and picks keep their options"; do
+            set -- $pair
+            n=$1; b=$2; shift 2; msg="$*"
+            git checkout -q -B "$b" "$BASE"
+            git apply --check ".github/round61/$n.patch"
+            git apply ".github/round61/$n.patch"
+            git add -A
+            git diff --cached --check
+            git commit -q -m "$msg"
+            git push -q --force origin "HEAD:refs/heads/$b"
+            echo "PUSHED $b $(git rev-parse HEAD)"
+          done
