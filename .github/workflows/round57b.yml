@@ -1,0 +1,38 @@
+name: round57b
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create fix/issuekey-single-letter from upstream base
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          BASE=d537ce175e839aa7d9b98daaca77e21975e750fa
+          git cat-file -e "$BASE^{commit}" || { echo "::error::base commit missing"; exit 1; }
+          git checkout -q -B fix/issuekey-single-letter "$BASE"
+          python3 - <<'PY'
+          from pathlib import Path
+          for f in ['web/issuekey.ts', 'ios/Dreamshift/IssueKey.swift', 'android/app/src/main/java/dev/taskdesk/mobile/IssueKey.kt']:
+              p = Path(f)
+              s = p.read_text()
+              assert '[A-Z0-9]{1,6}' in s, f
+              p.write_text(s.replace('[A-Z0-9]{1,6}', '[A-Z0-9]{0,6}'))
+          p = Path('web/issuekey.cases.json')
+          s = p.read_text()
+          old = '    { "in": "LIN-4 – new onboarding", "title": "new onboarding", "key": "LIN-4" },\n'
+          new = old + '    { "in": "A-1: fix login", "title": "fix login", "key": "A-1" },\n    { "in": "Fix login (Q-12)", "title": "Fix login", "key": "Q-12" },\n'
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          git add web/issuekey.ts web/issuekey.cases.json ios/Dreamshift/IssueKey.swift android/app/src/main/java/dev/taskdesk/mobile/IssueKey.kt
+          git diff --cached --check
+          git commit -q -m "Issue keys: show one-letter team keys like A-1 as a badge"
+          git push -q --force origin HEAD:refs/heads/fix/issuekey-single-letter
+          echo "PUSHED fix/issuekey-single-letter $(git rev-parse HEAD)"
