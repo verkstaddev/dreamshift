@@ -1,0 +1,79 @@
+diff --git a/web/focustrap.test.ts b/web/focustrap.test.ts
+index 565972dc6..cff264bf9 100644
+--- a/web/focustrap.test.ts
++++ b/web/focustrap.test.ts
+@@ -1,6 +1,7 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+-import { tabTarget } from './focustrap.ts';
++import { readFileSync } from 'node:fs';
++import { focusOnOpen, tabTarget } from './focustrap.ts';
+ 
+ test('Tab wraps at the ends of a dialog and starts inside it', () => {
+   assert.equal(tabTarget(2, 3, false), 0);
+@@ -11,3 +12,23 @@ test('Tab wraps at the ends of a dialog and starts inside it', () => {
+   assert.equal(tabTarget(-1, 3, true), 2);
+   assert.equal(tabTarget(-1, 0, false), -1);
+ });
++
++test('opening a dialog keeps an autoFocus field, else focuses the dialog', () => {
++  const field = {};
++  const outside = {};
++  const seen: Array<{ preventScroll?: boolean } | undefined> = [];
++  const box = {
++    contains: (n: unknown) => n === field,
++    focus: (o?: { preventScroll?: boolean }) => {
++      seen.push(o);
++    },
++  };
++  focusOnOpen(box, field);
++  assert.deepEqual(seen, [], 'an autoFocus field keeps the focus');
++  focusOnOpen(box, outside);
++  assert.deepEqual(seen, [{ preventScroll: true }], 'the dialog takes the focus when no field has it');
++  focusOnOpen(null, outside);
++  assert.equal(seen.length, 1, 'no dialog, no focus call');
++  const surface = readFileSync(new URL('./surface.tsx', import.meta.url), 'utf8');
++  assert.match(surface, /focusOnOpen\(box\.current, document\.activeElement\)/, 'the dialog frame uses the open-focus rule');
++});
+diff --git a/web/focustrap.ts b/web/focustrap.ts
+index 329b5c092..b712ae89c 100644
+--- a/web/focustrap.ts
++++ b/web/focustrap.ts
+@@ -15,6 +15,15 @@ export function tabTarget(at: number, count: number, back: boolean): number | nu
+   return null;
+ }
+ 
++/** On open, the dialog itself takes the focus unless a field inside it already has it (for example, `autoFocus`, which
++ *  React applies before this effect), so typing starts in that field and not on the dialog box. */
++export function focusOnOpen(
++  box: { contains(node: unknown): boolean; focus(options?: { preventScroll?: boolean }): void } | null,
++  active: unknown,
++): void {
++  if (box && !box.contains(active)) box.focus({ preventScroll: true });
++}
++
+ /** On a keydown inside `box`: Tab past its last control comes back to its first (⇧Tab the other way). */
+ export function trapTab(e: { key: string; shiftKey: boolean; defaultPrevented: boolean; preventDefault: () => void }, box: HTMLElement | null) {
+   if (e.key !== "Tab" || e.defaultPrevented || !box) return;
+diff --git a/web/surface.tsx b/web/surface.tsx
+index 8e4107380..97026c616 100644
+--- a/web/surface.tsx
++++ b/web/surface.tsx
+@@ -5,7 +5,7 @@
+ import { createContext, useContext, useId, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode, type Ref } from "react";
+ import { Dialog as DialogPrimitive } from "radix-ui";
+ import { Button } from "./ui/parts.tsx";
+-import { trapTab } from "./focustrap.ts";
++import { focusOnOpen, trapTab } from "./focustrap.ts";
+ import { useT } from "./i18n.ts";
+ 
+ // Settings beside the chat (⇧⌘,): a key belongs to Settings only while the person works in it (the focus, or the last
+@@ -73,7 +73,7 @@ export function Surface({ className = "", onClose, children, ref, onKeyDown, ...
+   return (
+     <DialogRoot open modal={false}>
+       <div className="scrim" data-state="open" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+-        <DialogContent ref={setRef} aria-modal="true" className={`dialog outline-none ${className}`} aria-describedby={undefined} aria-labelledby={rest["aria-labelledby"]} onEscapeKeyDown={keep} onPointerDownOutside={keep} onInteractOutside={keep} onFocusOutside={keep} onOpenAutoFocus={(e) => (e.preventDefault(), box.current?.focus({ preventScroll: true }))} onKeyDown={(e) => (onKeyDown?.(e), trapTab(e, box.current))} {...rest}>
++        <DialogContent ref={setRef} aria-modal="true" className={`dialog outline-none ${className}`} aria-describedby={undefined} aria-labelledby={rest["aria-labelledby"]} onEscapeKeyDown={keep} onPointerDownOutside={keep} onInteractOutside={keep} onFocusOutside={keep} onOpenAutoFocus={(e) => (e.preventDefault(), focusOnOpen(box.current, document.activeElement))} onKeyDown={(e) => (onKeyDown?.(e), trapTab(e, box.current))} {...rest}>
+           {children}
+         </DialogContent>
+       </div>
