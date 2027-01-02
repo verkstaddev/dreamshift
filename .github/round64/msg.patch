@@ -1,0 +1,73 @@
+diff --git a/web/Chat.tsx b/web/Chat.tsx
+index ff7f26830..bbb45555f 100644
+--- a/web/Chat.tsx
++++ b/web/Chat.tsx
+@@ -6,7 +6,7 @@ import { botTitleText } from "./botface.ts";
+ import { ChatGraph, useChatGraph } from "./BotGoal.tsx";
+ import { botAlertOf, BotFace, followBotPointer, stopBotPointer } from "./BotFace.tsx";
+ import { deferSend, keptKey, RefChips, useAttachments } from "./Attach.tsx";
+-import { splitForRestore } from "./restore.ts";
++import { restoreRefs, splitForRestore } from "./restore.ts";
+ import { dropRef, goneRefs, keepMessage, messageBody, refParts, splitAttachments, stripRefs } from "./imagerefs.ts";
+ import { holdsParagraph } from "./draftmerge.ts";
+ import { clipDots } from "../shared/text/clip.ts";
+@@ -2437,7 +2437,7 @@ export const Chat = memo(function Chat(props: {
+     const { files: restored, quote: q, body } = splitForRestore(raw);
+     const before = restored.length ? files.restore(restored) : 0;
+     if (q) setQuote({ ...q, id: sourceOf(quotable, q, id)?.id ?? "" });
+-    const text = stripRefs(body);
++    const text = restoreRefs(body, before);
+     if (text) setDraft((cur) => (cur.trim() ? `${text}\n\n${cur}` : text));
+     onOpenComposer();
+   };
+diff --git a/web/restore.test.ts b/web/restore.test.ts
+index 4762b8185..561398616 100644
+--- a/web/restore.test.ts
++++ b/web/restore.test.ts
+@@ -1,7 +1,8 @@
+ import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
+ import { test } from 'node:test';
+ import { ATTACHED, fileLine } from './imagerefs.ts';
+-import { splitForRestore } from './restore.ts';
++import { restoreRefs, splitForRestore } from './restore.ts';
+ 
+ test('restoring a file without a caption leaves the reply box empty and keeps one tile', () => {
+   const path = '/uploads/report.pdf';
+@@ -9,3 +10,17 @@ test('restoring a file without a caption leaves the reply box empty and keeps on
+   assert.equal(restored.body, '');
+   assert.deepEqual(restored.files, [{ path, image: false }]);
+ });
++
++test('editing a message keeps its image labels and numbers them after images already in the reply box', () => {
++  const raw = `Look at [image #1] and [image #2]\n\n${ATTACHED}\n${fileLine('/uploads/a.png', 1)}\n${fileLine('/uploads/b.png', 2)}`;
++  const restored = splitForRestore(raw);
++  assert.equal(restored.body, 'Look at [image #1] and [image #2]');
++  assert.deepEqual(restored.files, [
++    { path: '/uploads/a.png', image: true },
++    { path: '/uploads/b.png', image: true },
++  ]);
++  assert.equal(restoreRefs(restored.body, 0), 'Look at [image\u00A0#1] and [image\u00A0#2]');
++  assert.equal(restoreRefs(restored.body, 2), 'Look at [image\u00A0#3] and [image\u00A0#4]');
++  const chat = readFileSync(new URL('./Chat.tsx', import.meta.url), 'utf8');
++  assert.match(chat, /const text = restoreRefs\(body, before\);/, 'the reply box gets the image labels back, renumbered');
++});
+diff --git a/web/restore.ts b/web/restore.ts
+index d65778193..a4c4118ce 100644
+--- a/web/restore.ts
++++ b/web/restore.ts
+@@ -1,8 +1,13 @@
+ // Queued Edit and Rewind put the message back into the composer as text, a quote and file tiles.
+-import { splitAttachments } from './imagerefs.ts';
++import { imageRef, splitAttachments } from './imagerefs.ts';
+ import { splitPicks } from './picker.ts';
+ import { splitQuote } from './quote.ts';
+ 
++/** Image labels in a restored message moved past the images already in the reply box, as a no-break-space chip label. */
++export function restoreRefs(text: string, before: number) {
++  return text.replace(/\[image[ \u00A0]#(\d+)\]/g, (_, n: string) => imageRef(Number(n) + before));
++}
++
+ export function splitForRestore(raw: string) {
+   const { body: typed, files: paths, refs } = splitAttachments(raw);
+   const images = [...refs.entries()].sort((a, b) => a[0] - b[0]).map(([, path]) => path);

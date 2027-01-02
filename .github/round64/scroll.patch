@@ -1,0 +1,78 @@
+diff --git a/web/Chat.tsx b/web/Chat.tsx
+index ff7f26830..f69fef55f 100644
+--- a/web/Chat.tsx
++++ b/web/Chat.tsx
+@@ -2280,16 +2280,26 @@ export const Chat = memo(function Chat(props: {
+     if (drawnRef.current >= itemsLenRef.current && olderRef.current > 0 && onOlderRef.current) {
+       moreAfterLoad.current = true;
+       setOlderBusy(true);
+-      onOlderRef.current().catch(() => (moreAfterLoad.current = false)).finally(() => setOlderBusy(false));
++      onOlderRef.current()
++        .catch((e: Error) => {
++          moreAfterLoad.current = false;
++          flashNote(e.message || tr("The chat did not load"));
++        })
++        .finally(() => setOlderBusy(false));
+       return;
+     }
+     setCount((c) => moreCount(Math.max(c, drawnRef.current), itemsLenRef.current));
+   }, []);
+   useEffect(() => {
+-    if (!moreAfterLoad.current || drawnRef.current >= itemsLenRef.current) return;
+-    moreAfterLoad.current = false;
+-    setCount((c) => moreCount(Math.max(c, drawnRef.current), itemsLenRef.current));
+-  }, [items.length]);
++    if (!moreAfterLoad.current) return;
++    if (drawnRef.current < itemsLenRef.current) {
++      moreAfterLoad.current = false;
++      setCount((c) => moreCount(Math.max(c, drawnRef.current), itemsLenRef.current));
++    } else if (olderRef.current === 0) {
++      // The page came back with no new rows (for example, only hidden events): the next live event must not draw more.
++      moreAfterLoad.current = false;
++    }
++  }, [items.length, older]);
+   // A jump to a row that was not drawn yet (scrollToEvent): once it is drawn.
+   useEffect(() => {
+     const j = pendingJump.current;
+     if (!j) return;
+     pendingJump.current = null;
+     requestAnimationFrame(() => scrollToEvent(j.id, j.mark));
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [count]);
+diff --git a/web/olderload.test.ts b/web/olderload.test.ts
+new file mode 100644
+index 000000000..c8b087830
+--- /dev/null
++++ b/web/olderload.test.ts
+@@ -0,0 +1,31 @@
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { test } from "node:test";
++
++// Chat.tsx loads the next older page from the service when the person scrolls up. A failed request must tell the
++// person why and clear the pending "draw more after load" mark; otherwise scrolling up on a broken connection looks
++// like there is no older history.
++const src = readFileSync(new URL("./Chat.tsx", import.meta.url), "utf8");
++
++function block(startText: string, endText: string): string {
++  const start = src.indexOf(startText);
++  assert.ok(start >= 0, `found ${startText}`);
++  const end = src.indexOf(endText, start);
++  assert.ok(end > start, `found ${endText} after ${startText}`);
++  return src.slice(start, end + endText.length);
++}
++
++test("a failed older-page load clears the pending mark and shows the error", () => {
++  const showEarlier = block("const showEarlier = useCallback(() => {", "}, []);");
++  assert.match(showEarlier, /onOlderRef\.current\(\)\s*\n?\s*\.catch\(\(e: Error\) => \{/, "handles a failed load");
++  const failure = block("onOlderRef.current()", ".finally(() => setOlderBusy(false));");
++  assert.match(failure, /moreAfterLoad\.current = false/, "clears the pending mark");
++  assert.match(failure, /flashNote\(e\.message \|\| tr\("The chat did not load"\)\)/, "shows the error");
++  assert.doesNotMatch(showEarlier, /\.catch\(\(\) => \(moreAfterLoad\.current = false\)\)/, "does not swallow the error silently");
++});
++
++test("an older page with no new rows does not leave the pending mark set", () => {
++  const effect = block("if (!moreAfterLoad.current) return;", "}, [items.length, older]);");
++  assert.match(effect, /else if \(olderRef\.current === 0\)/, "settles an empty final page");
++  assert.match(effect, /moreAfterLoad\.current = false/, "clears the pending mark");
++});
