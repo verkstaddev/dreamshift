@@ -194,7 +194,7 @@ import { setTasks, useSharedList, useTaskList } from "./taskstore.ts";
 import { isEndedBot, TaskRow, WORKING_HEAD, type RowActions } from "./TaskRow.tsx";
 import { useStableHandlers } from "./stable.ts";
 import { doneInInbox, stepFromLeft, upNext } from "./inbox.ts";
-import { stepSidebar } from "./sidebarnav.ts";
+import { sidebarRevealKey, stepSidebar } from "./sidebarnav.ts";
 
 /**
  * The desktop app's Update Now (electron/main.cjs `update:now`). Mac: brings the Mac's Dreamshift copy to the newest
@@ -3923,14 +3923,28 @@ export function App() {
     setSelected(next?.id ?? null);
   }, [visibleRows, selected, rowSel, tasksAll, loaded, selectedStarting, selectedDeleting, creating]);
 
-  // Keep the selected row in view: after a reload (it may be far down the list) and when j/k or the arrow keys
-  // move the selection past the visible part of the list (in the main list or an open bottom drawer).
+  // Keep the selected row in view: after a reload (it may be far down the list), when j/k or the arrow keys move the
+  // selection past the visible part of the list (in the main list or an open bottom drawer), and when the list layout
+  // changes without changing the selected chat (a search or filter clears, the sort or grouping changes, a folder
+  // opens or closes).
+  const revealKey = sidebarRevealKey({
+    tab,
+    drawers,
+    query,
+    who,
+    sort: botsMode ? `bots:${botSort}` : `chats:${sidebarSort.sort}:${projSide.sort}`,
+    folders: [...collapsedProjects],
+    botFolders: shutBotProjects,
+    projects: projSide.projects.map((p) => p.id),
+    bots: botsMode,
+    phone,
+  });
   useEffect(() => {
     if (loaded)
       document
         .querySelector(".side-list .srow.sel, .side-drawers .side-drawer.open .srow.sel")
         ?.scrollIntoView({ block: "nearest" });
-  }, [loaded, selected, tab, drawers]);
+  }, [loaded, selected, revealKey]);
 
   // v0.6.0 brand & rebrand reveal state (web/brand.ts): existing users start as Taskdesk and switch after the reveal.
   const brandReady = startKnown || brandOverride !== null;

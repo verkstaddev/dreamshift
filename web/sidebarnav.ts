@@ -10,6 +10,38 @@ export interface SidebarNavState<T extends { id: string }> {
   mainFilter?: (t: T) => boolean;
 }
 
+/** The sidebar list state that can move the selected row without changing which chat is selected: search text,
+ *  person filter, sort, folded folders, open drawers and the phone layout. */
+export interface SidebarRevealState {
+  tab: string;
+  drawers: readonly string[];
+  query: string;
+  who: string;
+  sort: string;
+  folders: readonly string[];
+  botFolders: readonly string[];
+  projects: readonly string[];
+  bots: boolean;
+  phone: boolean;
+}
+
+/** A key for the sidebar reveal effect: a new key means the selected row may have moved without a new selection. */
+export function sidebarRevealKey(s: SidebarRevealState): string {
+  const sorted = (list: readonly string[]) => [...list].sort().join(",");
+  return JSON.stringify([
+    s.tab,
+    sorted(s.drawers),
+    s.query.trim(),
+    s.who,
+    s.sort,
+    sorted(s.folders),
+    sorted(s.botFolders),
+    sorted(s.projects),
+    s.bots,
+    s.phone,
+  ]);
+}
+
 /**
  * Pick the next row for j/k or ArrowDown/ArrowUp.
  * When the selected chat is only in an open bottom drawer (Later, Scheduled, Archived, Ended Bots),
