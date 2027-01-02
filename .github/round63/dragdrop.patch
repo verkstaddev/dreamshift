@@ -1,0 +1,41 @@
+diff --git a/web/css/provider-cards.css b/web/css/provider-cards.css
+index 4d99687e0..169f66b16 100644
+--- a/web/css/provider-cards.css
++++ b/web/css/provider-cards.css
+@@ -49,7 +49,7 @@
+ .mflat-head-ctl { display: inline-flex; align-items: center; }
+ .mflat-head-ctl .seg { margin: 0; height: 28px; padding: 2px; border-radius: var(--radius-sm); }
+ .mflat-head-ctl .seg button { height: 100%; padding: 0 10px; font-size: var(--fs-xs); border-radius: var(--radius-xs); }
+-.mflat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
++.mflat-list { position: relative; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+ .mflat-item { transition: transform 160ms var(--ease); }
+ .mflat-item.lifted { position: relative; z-index: 5; }
+ .mflat-item.lifted > .pcard { box-shadow: 0 0 0 1px var(--line-soft), var(--shadow-pop); border-radius: var(--radius-lg); }
+diff --git a/web/flatorder.test.ts b/web/flatorder.test.ts
+index bb4ae7751..f775a4e70 100644
+--- a/web/flatorder.test.ts
++++ b/web/flatorder.test.ts
+@@ -1,5 +1,6 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
+ import { claudeFlatId, extractAgentOrders, orderFlatItems, type FlatSortable } from './flatorder.ts';
+ 
+ const item = (id: string, baseId: string, defaultRank: number, ready = true, room: number | null = 50): FlatSortable => ({
+@@ -47,6 +48,16 @@ test('orderFlatItems sorts ready items by most room left in room mode, keeping n
+   assert.deepEqual(out.map((x) => x.id), ['codex-2', 'openrouter', 'claude:c1', 'codex-3']);
+ });
+ 
++test('the flat provider list is the offset parent its drag slots and pointer coordinates use', () => {
++  // FlatProviderList reads each row's offsetLeft/offsetTop and the pointer relative to the list box. If the list is
++  // not positioned, those offsets come from an outer ancestor while the pointer is list-relative, so a drag lands
++  // on the wrong row. Keep .mflat-list positioned like .msubs (SubChips).
++  const css = readFileSync(new URL('./css/provider-cards.css', import.meta.url), 'utf8');
++  const rule = css.split('\n').find((line) => /^\.mflat-list\s*\{/.test(line));
++  assert.ok(rule, '.mflat-list rule');
++  assert.match(rule, /position:\s*relative/);
++});
++
+ test('extractAgentOrders derives Claude accountOrder and per-agent providerAccountOrder from flat ids', () => {
+   const heads = new Map([
+     ['codex-2', 'codex-2'],

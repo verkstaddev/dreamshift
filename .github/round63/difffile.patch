@@ -1,0 +1,36 @@
+diff --git a/web/filetree.test.ts b/web/filetree.test.ts
+index 328b8ebd2..d7600c7d6 100644
+--- a/web/filetree.test.ts
++++ b/web/filetree.test.ts
+@@ -63,6 +63,14 @@ test("chatPath: paths of the folder, with lines; not commands, URLs or words", (
+   assert.equal(chatPath("a/b", cwd), null);
+ });
+ 
++test("chatPath: root-level known names and dotfiles are files, not bare words", () => {
++  const cwd = "/home/u/proj";
++  for (const name of ["Makefile", "Dockerfile", "LICENSE", "README", "Procfile", "Gemfile", ".gitignore"]) {
++    assert.deepEqual(chatPath(name, cwd), { path: name }, name);
++  }
++  assert.equal(chatPath("notes", cwd), null);
++});
++
+ test("chatPath: route folders and files of Next.js, SvelteKit, Remix and TanStack Router are paths", () => {
+   const cwd = "/home/u/proj";
+   assert.deepEqual(chatPath("app/(marketing)/about/page.tsx", cwd), { path: "app/(marketing)/about/page.tsx" });
+diff --git a/web/filetree.ts b/web/filetree.ts
+index 3ff0d9878..f49ee9f99 100644
+--- a/web/filetree.ts
++++ b/web/filetree.ts
+@@ -107,8 +107,10 @@ export function chatPath(text: string, cwd: string, opts: { spaces?: boolean; ur
+   if (!p || parts.some((x) => !x || x === "..") || p.startsWith("$") || (!opts.url && parts.some(unfit))) return null;
+   // A file name with an extension ("App.tsx", "README.md"), or a known name without one; a bare word stays code.
+   const last = parts[parts.length - 1];
+-  const named = /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(last) || /^\.[A-Za-z0-9][\w.-]*$/.test(last) || /^(Makefile|Dockerfile|LICENSE|README|Procfile|Gemfile)$/.test(last);
+-  if (!named || (parts.length === 1 && !line && !/\.[a-z][a-z0-9]{0,4}$/i.test(last))) return null;
++  const known = /^(Makefile|Dockerfile|LICENSE|README|Procfile|Gemfile)$/.test(last);
++  const dotfile = /^\.[A-Za-z0-9][\w.-]*$/.test(last);
++  const named = /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(last) || dotfile || known;
++  if (!named || (parts.length === 1 && !line && !known && !dotfile && !/\.[a-z][a-z0-9]{0,4}$/i.test(last))) return null;
+   // "1.5" or "v2.0" alone is a number, not a file.
+   if (parts.length === 1 && /^v?\d+(\.\d+)+$/.test(last)) return null;
+   return line ? { path: p, line } : { path: p };
