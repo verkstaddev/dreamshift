@@ -1,0 +1,24 @@
+name: stage-round54
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sync master and create branch refs
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch --no-tags https://github.com/dreamshiftdev/dreamshift.git master:refs/remotes/up/master || { echo "::error::fetch upstream failed"; exit 1; }
+          BASE=$(git rev-parse refs/remotes/up/master)
+          echo "BASE=$BASE"
+          [ "$BASE" = "5da8eb9c2424be3e90e1eb5f35cd784938879ce1" ] || { echo "::error::upstream master moved to $BASE"; exit 1; }
+          git checkout -q -B master origin/master
+          git merge --no-ff --no-edit -q refs/remotes/up/master || { echo "::error::merge upstream failed"; exit 1; }
+          git push origin master || { echo "::error::push master failed"; exit 1; }
+          git push origin "$BASE:refs/heads/fix/framecheck-csp-ancestors" "$BASE:refs/heads/fix/discord-table-urls" || { echo "::error::push branch refs failed"; exit 1; }
