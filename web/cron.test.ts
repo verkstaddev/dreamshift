@@ -93,6 +93,8 @@ test("the next run counts whole minutes, like the Scheduled row", () => {
   const now = Date.UTC(2026, 0, 5, 12, 0, 0);
   const MIN = 60_000;
   assert.equal(nextRunText(now + 30_000, now), "now");
+  assert.equal(nextRunText(now + MIN - 1, now), "now");
+  assert.equal(nextRunText(now + MIN, now), "in 1 min", "exactly 60 s is one whole minute, not now");
   assert.equal(nextRunText(now + MIN + 40_000, now), "in 1 min");
   assert.equal(nextRunText(now + 25 * MIN + 50_000, now), "in 25 min");
   assert.equal(nextRunText(now + 59 * MIN + 40_000, now), "in 59 min");

@@ -96,7 +96,7 @@ export function cronText(cron: string, brief = false) {
  *  year's with its year. */
 export function nextRunText(at: number, now = Date.now()) {
   const left = at - now;
-  if (left <= 60_000) return t('now');
+  if (left < 60_000) return t('now');
   if (left < 3600_000) return t('in {n} min', { n: Math.floor(left / 60_000) });
   // The time alone only for today's run: at 23:00, tomorrow's 09:00 would read as today's (already past).
   if (new Date(at).toDateString() === new Date(now).toDateString()) return t('at {time}', { time: clockText(at) });
