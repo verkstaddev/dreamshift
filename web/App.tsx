@@ -1034,8 +1034,18 @@ export function App() {
   }, [devOn]);
   const setFeature = (f: Feature, on: boolean) => {
     record(tr(on ? "Turned on {name}" : "Turned off {name}", { name: getLang() === "en" ? f : tr(FEATURES.find((x) => x.id === f)?.label ?? f) }), () => setFeature(f, !on));
+    const had = Object.prototype.hasOwnProperty.call(featureSet, f);
+    const was = featureSet[f];
     setFeatureSet((cur) => ({ ...cur, [f]: on }));
-    void api.saveSettings({ features: { [f]: on } }).catch(() => {});
+    void api.saveSettings({ features: { [f]: on } }).catch((e: Error) => {
+      setFeatureSet((cur) => {
+        const next = { ...cur };
+        if (had) next[f] = was as boolean;
+        else delete next[f];
+        return next;
+      });
+      flash(e.message);
+    });
   };
   // Passwords is off until a vault exists, but its page is always listed (passwordsEntry, "Off" on a server): Keys is a
   // page inside it on every app, and the first vault is made there with the switch on top of the page.
@@ -2497,6 +2507,19 @@ export function App() {
         flash((e as Error).message);
       });
   }, [quietFyi, flash]);
+  const toggleSmartOrder = useCallback(() => {
+    const on = !smartOrder;
+    record(tr(on ? "{name} on" : "{name} off", { name: tr("Sort by urgency") }), () => togglesRef.current.toggleSmartOrder());
+    const say: typeof flash = isMuted() ? () => {} : flash;
+    setSmartOrder(on);
+    api
+      .saveSettings({ smartOrder: on })
+      .then(() => say(on ? tr("Smart order on.") : tr("Smart order off.")))
+      .catch((e) => {
+        setSmartOrder(!on);
+        flash((e as Error).message);
+      });
+  }, [smartOrder, flash]);
 
   // Show working chats separately (`workingChip`, each person's own, on every device): off by default, Working below Needs you.
   const toggleWorkingTab = useCallback(() => {
@@ -2613,7 +2636,7 @@ export function App() {
   hideSideRowRef.current = hideSideRow;
   const sideShown = (row: SideRow) => !sideHidden.includes(row);
 
-  togglesRef.current = { toggleAwake, toggleOnlyMine, toggleAutoNext, toggleKeyHints, toggleSound, toggleBugOffers, toggleSameTask, toggleQuietFyi, toggleBringToFront, toggleVoice, toggleClipboard, toggleShowBots, toggleWorkingTab };
+  togglesRef.current = { toggleAwake, toggleOnlyMine, toggleAutoNext, toggleKeyHints, toggleSound, toggleBugOffers, toggleSameTask, toggleQuietFyi, toggleSmartOrder, toggleBringToFront, toggleVoice, toggleClipboard, toggleShowBots, toggleWorkingTab };
   const startNow = useCallback(
     (t: Task) =>
       api
@@ -6297,12 +6320,7 @@ export function App() {
         label: smartOrder ? tr("Smart order of Needs you: off") : tr("Smart order of Needs you: on"),
         group: "Dreamshift",
         hint: tr("Quietly puts the most important chats at the top"),
-        run: () => {
-          const on = !smartOrder;
-          record(tr(on ? "{name} on" : "{name} off", { name: tr("Sort by urgency") }), () => (setSmartOrder(!on), api.saveSettings({ smartOrder: !on })));
-          setSmartOrder(on);
-          api.saveSettings({ smartOrder: on }).then(() => flash(on ? tr("Smart order on.") : tr("Smart order off."))).catch((e) => { setSmartOrder(!on); flash((e as Error).message); });
-        },
+        run: toggleSmartOrder,
       },
       {
         id: "names-app-language",
@@ -7852,7 +7870,7 @@ export function App() {
               </SetRow>
             </SetGroup>
             <SetGroup title={tr("Needs you")}>
-              <SetSwitch label={tr("Sort by urgency")} tip={tr("Quietly puts the most important chats in Needs you at the top")} on={smartOrder} onChange={(on: boolean) => { record(tr(on ? "{name} on" : "{name} off", { name: tr("Sort by urgency") }), () => (setSmartOrder(!on), api.saveSettings({ smartOrder: !on }))); setSmartOrder(on); void api.saveSettings({ smartOrder: on }); }} />
+              <SetSwitch label={tr("Sort by urgency")} tip={tr("Quietly puts the most important chats in Needs you at the top")} on={smartOrder} onChange={toggleSmartOrder} />
               <SetSwitch label={tr("Open the next chat after a decision")} tip={tr("After Archive, a merge or a reminder the chat in Needs you that waits longest opens at once; a chat that goes on stays open; this device")} on={autoNext} onChange={toggleAutoNext} />
               <SetSwitch label={tr("Scheduled runs decide what needs you")} tip={tr("On (default): a scheduled run or a Bot's wake-up with only a low-impact report (an FYI, routine work) goes back to Scheduled or Bots; the report stays in its chat")} on={quietFyi} onChange={toggleQuietFyi} />
             </SetGroup>
