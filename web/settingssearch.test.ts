@@ -98,6 +98,15 @@ test("every typed word must fit; nothing found is empty", () => {
   assert.deepEqual(searchSettings("   ", rows), []);
 });
 
+test("action words people type do not hide the setting they ask for", () => {
+  assert.equal(first("change language")?.label, "Language");
+  assert.equal(first("turn off sound")?.label, "Sound when a chat needs you");
+  assert.equal(first("notifications off")?.section, "notifications");
+  assert.equal(first("change theme")?.label, "Appearance");
+  assert.ok(searchSettings("change name", rows).some((h) => h.section === "profile"));
+  assert.ok(searchSettings("disable voice", rows).some((h) => h.section === "voice"));
+});
+
 test("rows of a section or a mode not shown here stay out", () => {
   const mac = settingsRows(SECTIONS.filter((s) => s.id !== "passwords"), { server: false, mp: false, electron: false });
   assert.ok(!mac.some((r) => r.section === "passwords"));

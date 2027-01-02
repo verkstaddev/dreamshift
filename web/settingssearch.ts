@@ -483,12 +483,18 @@ export function hitWhere(h: Pick<SettingsHit, "isSection" | "sectionLabel" | "gr
   return parts.map((x) => tr(x)).join(" › ");
 }
 
+/** Common action words people type around a setting's name ("change language", "turn off sound"). They are not
+ *  words of a row, so they drop out while another word is left; alone they still search as typed. */
+const ACTION_WORDS = new Set(["change", "turn", "off", "on", "enable", "disable"]);
+
 /** The rows that fit what was typed, best first: every typed word must fit the label, its block, its section or its
  *  other words. A label that starts with the query wins, then words at a word's start, then inside a word, then typos. */
 export function searchSettings(q: string, rows: Row[], limit = 40): SettingsHit[] {
-  const query = fold(q).trim();
   const typed = terms(q).flatMap((term) => term.includes(" ") ? [term] : wordsOf(term));
   if (!typed.length) return [];
+  const kept = typed.filter((t) => !ACTION_WORDS.has(t));
+  const wanted = kept.length ? kept : typed;
+  const query = kept.length && kept.length < typed.length ? kept.join(" ") : fold(q).trim();
   const hits: SettingsHit[] = [];
   for (const r of rows) {
     const label = wordsOf(r.label);
@@ -496,7 +502,7 @@ export function searchSettings(q: string, rows: Row[], limit = 40): SettingsHit[
     const other = wordsOf(r.words ?? "");
     let score = 0;
     let ok = true;
-    for (const t of typed) {
+    for (const t of wanted) {
       if (t.includes(" ")) {
         const phrase = (text: string) => fold(text).replace(/ +/g, " ").includes(t);
         const exact = phrase(r.label) ? 12 : phrase(r.words ?? "") ? 6 : phrase(`${r.group ?? ""} ${r.sectionLabel}`) ? 4.5 : 0;
