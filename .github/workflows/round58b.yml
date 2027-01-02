@@ -1,0 +1,39 @@
+name: round58b
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create fix/cron-next-run-60s from upstream base
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          BASE=d537ce175e839aa7d9b98daaca77e21975e750fa
+          git cat-file -e "$BASE^{commit}" || { echo "::error::base commit missing"; exit 1; }
+          git checkout -q -B fix/cron-next-run-60s "$BASE"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('web/cron.ts')
+          s = p.read_text()
+          old = "  if (left <= 60_000) return t('now');\n  if (left < 3600_000) return t('in {n} min', { n: Math.floor(left / 60_000) });"
+          new = "  if (left < 60_000) return t('now');\n  if (left < 3600_000) return t('in {n} min', { n: Math.floor(left / 60_000) });"
+          assert old in s
+          p.write_text(s.replace(old, new))
+          p = Path('web/cron.test.ts')
+          s = p.read_text()
+          old = '  assert.equal(nextRunText(now + 30_000, now), "now");\n  assert.equal(nextRunText(now + MIN + 40_000, now), "in 1 min");'
+          new = '  assert.equal(nextRunText(now + 30_000, now), "now");\n  assert.equal(nextRunText(now + MIN - 1, now), "now");\n  assert.equal(nextRunText(now + MIN, now), "in 1 min", "exactly 60 s is one whole minute, not now");\n  assert.equal(nextRunText(now + MIN + 40_000, now), "in 1 min");'
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          git add web/cron.ts web/cron.test.ts
+          git diff --cached --check
+          git commit -q -m "Scheduled jobs: say in 1 min at exactly 60 seconds"
+          git push -q --force origin HEAD:refs/heads/fix/cron-next-run-60s
+          echo "PUSHED fix/cron-next-run-60s $(git rev-parse HEAD)"

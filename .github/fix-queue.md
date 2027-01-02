@@ -1,12 +1,12 @@
 # Fix branch queue
 
-Updated: round 57, 2027-01-02.
+Updated: round 58, 2027-01-02.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (21), all rebased on upstream master `d537ce17`:
+Ordered fix branches (22), all rebased on upstream master `d537ce17`:
 1. `fix/framecheck-csp-ancestors` - #9348, claimed, ready to open first
 2. `fix/discord-table-urls` - #9349, claimed, ready to open next
 3. `fix/suite-load-races` - queued
@@ -28,6 +28,7 @@ Ordered fix branches (21), all rebased on upstream master `d537ce17`:
 19. `fix/teammate-note-ownerless` - queued
 20. `fix/sendlater-sunday-presets` - queued, new in round 56 (a Sunday offered "Monday 8:00" twice)
 21. `fix/issuekey-single-letter` - queued, new in round 57 (one-letter Linear team keys like A-1 stayed in the title)
+22. `fix/cron-next-run-60s` - queued, new in round 58 (a next run exactly 60 s away read "now" instead of "in 1 min")
 
 Master test fixes (round 54): `server/channels.test.ts` disables the real agent CLI; `server/discord.test.ts` waits for the forwarded message delivery before the away catch-up test.
 
@@ -36,6 +37,8 @@ Round 55 screening: new issues #9351-#9373 are claimed or have an open PR; no fr
 Round 56: #8770 and #8774 stay open and green, so no PR slots are free. `fix/suite-load-races`, `fix/gate-job-timezone` and `fix/codex-stop-hang` each fail their focused test without the fix and pass with it. New branch `fix/sendlater-sunday-presets` fixes the duplicate Monday preset on Sundays, with a test that fails on master.
 
 Round 57: upstream moved to `d537ce17`; all queue branches were rebased. #8770 and #8774 stay open and green, so no PR slots are free. `fix/todo-j-after-remove`, `fix/restart-unread` and `fix/compaction-reasoning` each fail their focused test without the fix and pass with it. New branch `fix/issuekey-single-letter` fixes one-letter issue keys on web, iPhone and Android, with shared cases that fail on master.
+
+Round 58: upstream stayed at `d537ce17`; #8770 and #8774 stay open and green, so no PR slots are free. `fix/inbox-snippet-emoji-cut`, `fix/ansi-reset-code` and `fix/calendar-invalid-date` each fail their focused test without the fix and pass with it. New branch `fix/cron-next-run-60s` fixes the next-run text at exactly 60 seconds, with a test that fails on master.
 
 Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311); #8930 was fixed by #9355.
 Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226), `fix/acp-version-prerelease` (#9218, PR #9223), `fix/wsl-local-caller-error` (#8807, PR #9076), `fix/reminder-unicode-digits` (#7682, PR #9208), `fix/undo-done-date` (#8924, PR #9229), `fix/backup-restore-example` (#7692, PR #9073), `fix/devserver-stopped-port` (#9126, PR #9306), `fix/nonlatin-layout-shortcuts` (#9200, PR #9211).
