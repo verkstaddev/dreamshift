@@ -3302,14 +3302,21 @@ export function App() {
   }, [task, isFixedBot, fixedBotStats, tr]);
   const botId = botTask?.bot ? botTask.id : null;
   const [botPanel, setBotPanel] = useState<{ id: string; open: boolean } | null>(null);
+  const [botPanelPref, setBotPanelPref] = useState<boolean | null>(() => {
+    const pick = store.get("botPanelPick");
+    return pick === "1" ? true : pick === "0" ? false : null;
+  });
   const [botInitialView, setBotInitialView] = useState<{ view: BentoViewKind; param?: string; nonce: number } | null>(null);
   useEffect(() => setBotPanel(null), [botId]);
   const [detailSheet, setDetailSheet] = useState<string | null>(null);
   const dockedDetails = wideDetails && !phone;
-  const panel = botId ? (botPanel?.id === botId ? botPanel.open : wideDetails) : dockedDetails ? taskPanel : detailSheet === task?.id;
+  const panel = botId ? (botPanel?.id === botId ? botPanel.open : wideDetails && (botPanelPref ?? true)) : dockedDetails ? taskPanel : detailSheet === task?.id;
   const setPanel = useCallback((show: boolean) => {
-    if (botId) setBotPanel({ id: botId, open: show });
-    else if (dockedDetails) setTaskPanel(show);
+    if (botId) {
+      setBotPanel({ id: botId, open: show });
+      setBotPanelPref(show);
+      store.set("botPanelPick", show ? "1" : "0");
+    } else if (dockedDetails) setTaskPanel(show);
     else setDetailSheet(show ? task?.id ?? null : null);
   }, [botId, dockedDetails, task?.id]);
   useEffect(() => setDetailSheet(null), [task?.id]);
