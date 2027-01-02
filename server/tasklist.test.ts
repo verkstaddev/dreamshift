@@ -125,6 +125,16 @@ test('archivePage: limits and search', () => {
   assert.equal(matches(task('ab12', { title: 'X' }), 'AB12'), true);
 });
 
+test('archivePage finds an archived Bot chat by the Bot name its row shows', () => {
+  const list = [
+    task('bot', { status: 'archived', archivedAt: 2, title: 'Wake-up 14: check the inbox', bot: { name: 'Morning digest' } }),
+    task('other', { status: 'archived', archivedAt: 1, title: 'Fix login' }),
+  ];
+  assert.deepEqual(archivePage(list, { q: 'Morning digest' }).tasks.map((t) => t.id), ['bot'], 'the name on the row finds it');
+  assert.deepEqual(archivePage(list, { q: 'digest inbox' }).tasks.map((t) => t.id), ['bot'], 'Bot name and title words still match together');
+  assert.equal(archivePage(list, { q: 'Morning zebra' }).total, 0);
+});
+
 test('archivePage finds an archived chat by the pull request its chat named', () => {
   const list = [task('pr-chat', { status: 'archived', archivedAt: 1, prs: ['acme/app#871'] }), task('other', { status: 'archived', archivedAt: 2, prs: ['acme/other#872'] })];
   for (const q of ['871', '#871', 'app#871', 'Acme/App#871', 'https://github.com/acme/app/pull/871']) {

@@ -111,9 +111,10 @@ export const MAX_PAGE = 200;
 
 export type ArchivePage<T> = { tasks: T[]; /** The cursor of the next page, null at the end. */ next: string | null; /** How many tasks the archive holds (matching `q`). */ total?: number };
 
-/** Every term somewhere in the task's title, prompt, brief, folder or id, or a pull request its chat names. */
-export function matches(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd' | 'prs'> & { brief?: string }, q: string, pr = prQuery(q)): boolean {
-  return searchMatches([t.title, t.prompt, t.brief, t.cwd, t.id], q) || (!!pr && hasPr(t.prs, pr));
+/** Every term somewhere in the task's title, the Bot name its row shows, prompt, brief, folder or id, or a pull request
+ *  its chat names. */
+export function matches(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd' | 'prs'> & { brief?: string; bot?: { name?: string } | null }, q: string, pr = prQuery(q)): boolean {
+  return searchMatches([t.title, t.bot?.name, t.prompt, t.brief, t.cwd, t.id], q) || (!!pr && hasPr(t.prs, pr));
 }
 
 /**
@@ -121,7 +122,7 @@ export function matches(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd' | 'prs'>
  * `limit`: how many (default 50, at most 200); `q`: only tasks that match all its words. The cursor is a position,
  * not an offset, so a task archived meanwhile neither repeats nor skips a row.
  */
-export function archivePage<T extends Pick<Task, 'id' | 'title' | 'prompt' | 'cwd' | 'status' | 'archivedAt' | 'updatedAt' | 'prs'> & { brief?: string }>(
+export function archivePage<T extends Pick<Task, 'id' | 'title' | 'prompt' | 'cwd' | 'status' | 'archivedAt' | 'updatedAt' | 'prs'> & { brief?: string; bot?: { name?: string } | null }>(
   list: T[],
   opts: { before?: string | null; limit?: number | null; q?: string | null; /** the viewer: the same `viewFor` rule as `archiveCounts` */ person?: string | null },
 ): ArchivePage<T> {
