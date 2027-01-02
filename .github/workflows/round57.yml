@@ -1,0 +1,33 @@
+name: round57
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sync master to d537ce17 and rebase queue branches
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          git fetch --no-tags https://github.com/dreamshiftdev/dreamshift.git master:refs/remotes/up/master || { echo "::error::fetch upstream failed"; exit 1; }
+          BASE=$(git rev-parse refs/remotes/up/master)
+          echo "BASE=$BASE"
+          [ "$BASE" = "d537ce175e839aa7d9b98daaca77e21975e750fa" ] || { echo "::error::upstream master moved to $BASE"; exit 1; }
+          git checkout -q -B master origin/master
+          git merge --no-ff --no-edit -q refs/remotes/up/master || { echo "::error::merge upstream failed"; exit 1; }
+          sed -i 's/`b0c446017`/`d537ce17`/' .github/fix-queue.md
+          git add .github/fix-queue.md
+          git commit -q -m "Queue: rebase on d537ce17"
+          git push origin master || { echo "::error::push master failed"; exit 1; }
+          for b in fix/framecheck-csp-ancestors fix/discord-table-urls fix/suite-load-races fix/gate-job-timezone fix/codex-stop-hang fix/todo-j-after-remove fix/restart-unread fix/compaction-reasoning fix/inbox-snippet-emoji-cut fix/ansi-reset-code fix/calendar-invalid-date fix/pr-query-full-link fix/aria-keys-ctrl-shift fix/media-retry-fragment fix/mail-addr-quote fix/picker-name-attr-gt fix/download-profile-root-boundary fix/instructions-cut-emoji fix/teammate-note-ownerless fix/sendlater-sunday-presets; do
+            git fetch -q origin "refs/heads/$b:refs/remotes/origin/$b" || { echo "::error::fetch $b failed"; exit 1; }
+            git checkout -q -B "$b" "refs/remotes/origin/$b"
+            git rebase -q refs/remotes/up/master || { echo "::error::rebase $b failed"; exit 1; }
+            git push -q --force origin "HEAD:refs/heads/$b" || { echo "::error::push $b failed"; exit 1; }
+            echo "PUSHED $b $(git rev-parse HEAD)"
+          done
