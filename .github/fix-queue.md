@@ -1,34 +1,36 @@
 # Fix branch queue
 
-Updated: round 54, 2027-01-02.
+Updated: round 55, 2027-01-02.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (19):
-1. `fix/suite-load-races` - queued
-2. `fix/gate-job-timezone` - #4463
-3. `fix/codex-stop-hang` - #7802
-4. `fix/todo-j-after-remove` - #8922
-5. `fix/restart-unread` - #7818
-6. `fix/compaction-reasoning` - #9115
-7. `fix/inbox-snippet-emoji-cut` - #8538
-8. `fix/ansi-reset-code` - queued
-9. `fix/calendar-invalid-date` - queued
-10. `fix/pr-query-full-link` - queued
-11. `fix/aria-keys-ctrl-shift` - queued
-12. `fix/media-retry-fragment` - queued
-13. `fix/mail-addr-quote` - queued
-14. `fix/picker-name-attr-gt` - queued
-15. `fix/download-profile-root-boundary` - queued
-16. `fix/instructions-cut-emoji` - queued
-17. `fix/teammate-note-ownerless` - queued
-18. `fix/framecheck-csp-ancestors` - #9348
-19. `fix/discord-table-urls` - #9349
+Ordered fix branches (19), all rebased on upstream master `ef908ec71`:
+1. `fix/framecheck-csp-ancestors` - #9348, claimed, ready to open first
+2. `fix/discord-table-urls` - #9349, claimed, ready to open next
+3. `fix/suite-load-races` - queued
+4. `fix/gate-job-timezone` - #4463
+5. `fix/codex-stop-hang` - #7802
+6. `fix/todo-j-after-remove` - #8922
+7. `fix/restart-unread` - #7818
+8. `fix/compaction-reasoning` - #9115
+9. `fix/inbox-snippet-emoji-cut` - #8538
+10. `fix/ansi-reset-code` - queued
+11. `fix/calendar-invalid-date` - queued
+12. `fix/pr-query-full-link` - queued
+13. `fix/aria-keys-ctrl-shift` - queued
+14. `fix/media-retry-fragment` - queued
+15. `fix/mail-addr-quote` - queued
+16. `fix/picker-name-attr-gt` - queued
+17. `fix/download-profile-root-boundary` - queued
+18. `fix/instructions-cut-emoji` - queued
+19. `fix/teammate-note-ownerless` - queued
 
 Master test fixes (round 54): `server/channels.test.ts` disables the real agent CLI; `server/discord.test.ts` waits for the forwarded message delivery before the away catch-up test.
 
-Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311).
+Round 55 screening: new issues #9351-#9373 are claimed or have an open PR; no free ones fit. Maintainer Legend101Zz gave #9348 and #9349 to verkstaddev.
+
+Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311), `fix/todo-j-after-delete` (#9355).
 Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226), `fix/acp-version-prerelease` (#9218, PR #9223), `fix/wsl-local-caller-error` (#8807, PR #9076), `fix/reminder-unicode-digits` (#7682, PR #9208), `fix/undo-done-date` (#8924, PR #9229), `fix/backup-restore-example` (#7692, PR #9073), `fix/devserver-stopped-port` (#9126, PR #9306), `fix/nonlatin-layout-shortcuts` (#9200, PR #9211).
 Dropped because claimed by another person: `fix/sessions-root-takeback` (#9217, MAYOR-001-star).
