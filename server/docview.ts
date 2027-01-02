@@ -647,7 +647,8 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
   }
   // A section without digits shows only its own text, and so does zero where every digit is optional (`?`):
   // Accounting's zero is "$ -", `0;-0;"none"` shows "none", `;;;` hides the number.
-  // General shows the plain number, with the text beside it: `General" kg"` is 12.5 kg, `General%` 12.5%.
+  // General shows the plain number, with the text beside it: `General" kg"` is 12.5 kg; an unquoted % still scales
+  // by 100 (`General%` 0.125 is 12.5%), a quoted one is text.
   const isGeneral = /general/i.test(bare);
   const text = !isGeneral && (!/[0#?]/.test(bare) || (v === 0 && !/[0#]/.test(bare))) ? sectionText(toks) : null;
   if (text !== null) return text;
@@ -673,7 +674,7 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
     return s;
   };
   let s: string;
-  if (isGeneral) s = general(Math.abs(v));
+  if (isGeneral) s = general(n);
   else if (sci) {
     // The exponent has as many digits as the format's 0s after E (1.23E+04 for "0.00E+00"); a + shows only with "E+".
     // Several digits before the point keep the exponent a multiple of their count ("##0.0E+0": 12345 is 12.3E+3).

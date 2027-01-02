@@ -251,7 +251,9 @@ test('number formats: the text beside General shows (12.5 kg, not 12.5)', () => 
   assert.equal(formatNumber(12.5, 'General" kg"'), '12.5 kg');
   assert.equal(formatNumber(12.5, '$General'), '$12.5');
   assert.equal(formatNumber(-3, 'General" kg";(General" kg")'), '(3 kg)');
-  assert.equal(formatNumber(12.5, 'General%'), '12.5%');
+  assert.equal(formatNumber(0.125, 'General%'), '12.5%', 'an unquoted % scales by 100, also beside General');
+  assert.equal(formatNumber(12.5, 'General%'), '1250%');
+  assert.equal(formatNumber(0.125, 'General"%"'), '0.125%', 'a quoted % is text, not a scale');
 });
 
 test('number formats: a section without digits shows its own text (Accounting zero is "$ -", not "0 $")', () => {
