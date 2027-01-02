@@ -300,3 +300,30 @@ test('an error before the model answered a message taken in between tool calls l
   await settled();
   assert.deepEqual([times('also delete them'), times('what now')], [0, 1]);
 });
+
+test('a usage limit before the model answered a message taken in between tool calls leaves it Queued, and a Delete keeps it from the agent', async () => {
+  const { id } = store.createTask({ prompt: 'list files', cwd: dir, model: 'mock', provider: p.id });
+  const settled = () => until('the turn ends', () => !isRunning(id) && store.getTask(id)?.status === 'input');
+  status = 402;
+  why = 'Insufficient credits: quota exceeded.';
+  fine = 1; // the first call asks for a tool, the next one, with the waiting message, hits the limit
+  let first = () => {};
+  hold = new Promise((r) => (first = r));
+  const before = asked;
+  const turn = send(id, 'list files', 'wait', 'person');
+  await until('the model works on the first step', () => asked > before && isRunning(id));
+  await send(id, 'also count them', 'wait', 'person');
+  (hold = null), first();
+  await turn;
+  await settled();
+  assert.equal(store.getTask(id)?.pending, 'limit');
+  const row = store.getEvents(id).find((e) => e.kind === 'user' && e.text === 'also count them') as { id: string; queued?: boolean };
+  const file = path.join(process.env.TASKDESK_DATA!, 'loop', `${store.getTask(id)!.sessionId}.json`);
+  assert.deepEqual({ queued: !!row.queued, inSession: fs.readFileSync(file, 'utf8').includes('also count them') }, { queued: true, inSession: false });
+  await cancelQueued(id, row.id);
+  status = 200;
+  read = '';
+  await send(id, 'resume now', 'wait', 'person');
+  await settled();
+  assert.deepEqual([times('also count them'), times('resume now')], [0, 1]);
+});

@@ -6445,9 +6445,10 @@ async function settleTurn(taskId: string, run: Run) {
   // retry, the move to another provider, the person's reply or Resume) reads it first, once. The turn's first message
   // waits by its parts (Pushed.keep). Dreamshift's own note waits only when no session started (no usable account, e.g. a
   // scheduled run's prompt); else the next turn writes its own.
-  // At a limit the queued follow-ups never ran either; the turn's own message stays in the session then. A fresh
+  // At a limit the queued follow-ups never ran either, so they wait as Queued too; the turn's own message stays in the
+  // session then. A fresh
   // scheduled run's own message is not the task's: its own retry sends it again (below), never the task.
-  if ((outcome.error || outcome.limit) && !outcome.aborted) keepUnread(taskId, [...(outcome.error ? [...firstUnread(run, !unreadTurn(outcome)), ...takenUnread(run)] : []), ...run.inbox.left(run.firstUuid ?? undefined)]);
+  if ((outcome.error || outcome.limit) && !outcome.aborted) keepUnread(taskId, [...(outcome.error ? firstUnread(run, !unreadTurn(outcome)) : []), ...takenUnread(run), ...run.inbox.left(run.firstUuid ?? undefined)]);
   // What waits is in Task.unread now: what is left of Task.unsent (a note the next turn writes again) goes.
   if ((outcome.error || outcome.limit) && !outcome.aborted && getTask(taskId)?.unsent) updateTask(taskId, { unsent: null });
   // A rewind point the CLI could not go on from (not in the session any more): the next turn goes on from the end.
