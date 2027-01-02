@@ -24,6 +24,7 @@ fs.writeFileSync(path.join(dir, 'kit', 'google', 'me@example.com.json'), JSON.st
 
 const enc = (t: string) => Buffer.from(t).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
 const sent: { raw: string; threadId?: string }[] = [];
+const modified: { thread: string; body: Record<string, unknown> }[] = [];
 const gmailThreads = new Map<string, { id: string; from: string }[]>();
 let n = 0;
 let hang: (() => void) | null = null;
@@ -43,7 +44,11 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     n++;
     return ok({ id: `m-sent-${n}`, threadId: b.threadId ?? `t-new-${n}` });
   }
-  if (u.pathname.endsWith('/modify')) return ok({});
+  if (u.pathname.endsWith('/modify')) {
+    const th = u.pathname.match(/\/threads\/([^/]+)\/modify$/)?.[1] ?? '';
+    modified.push({ thread: th, body: JSON.parse(String(init?.body ?? '{}')) });
+    return ok({});
+  }
   const th = u.pathname.match(/\/threads\/([^/]+)$/)?.[1];
   if (th) {
     const head = (from: string, subject: string, id = th) => [{ name: 'From', value: from }, { name: 'To', value: 'me@example.com' }, { name: 'Subject', value: subject }, { name: 'Message-ID', value: `<${id}@example.com>` }];
@@ -129,6 +134,27 @@ test('undo send: after the window it goes out once through the Inbox send path; 
   assert.equal(c.status, 409);
   await out.tickOut(null, now + 60_000);
   assert.equal(sent.length, 1);
+});
+
+test('a reply answers only what was there when it was written: a newer message keeps the conversation open', async () => {
+  const id = await thread('t-newer');
+  const read = (m: { id: string; from: string; fromMe?: boolean; at: number; text: string }) => applyResults(null, [{ id: src.id, ok: true, threads: [{ ext: 't-newer', subject: 'Pricing', url: '', people: ['Ann'], messages: [m] }] } as never], now);
+  const state = () => [inbox.findThread(null, id)!.state, inbox.findThread(null, id)!.unread];
+  const closes = () => inbox.answeredToDone(null, now).some((t) => t.id === id);
+  for (const mode of ['reply', 'forward']) {
+    await api('POST', '/api/inbox/outbox', { key: `newer-${mode}`, kind: 'reply', thread: id, sendAt: now + 3600_000, body: { text: 'Confirmed.', mode, ...(mode === 'forward' ? { to: 'max@example.com' } : {}) } });
+    now += 60_000;
+    read({ id: `newer-${mode}`, from: 'Ann', at: now, text: 'Stop, the price changed.' });
+    now += 3600_000;
+    await out.tickOut(null, now);
+    assert.equal(out.readOut(null).items.find((i) => i.id === `newer-${mode}`)!.state, 'sent');
+    const mine = inbox.findThread(null, id)!.messages.at(-1)!;
+    assert.deepEqual([mine.fromMe, ...state(), closes()], [true, 'needs', true, false], mode);
+    read({ ...mine, from: 'Me', fromMe: true }); // Gmail's own copy of it
+    assert.equal(closes(), false, 'also after the sync read the sent copy');
+  }
+  await api('POST', `/api/inbox/threads/${id}/send`, { text: 'Then we wait.' });
+  assert.equal(state()[0], 'done', 'a reply written with it there answers it');
 });
 
 test('a restart: a waiting send goes out after it; one in the middle of sending is failed "Not sure", never sent again', async () => {
@@ -571,4 +597,33 @@ test('a reply\'s typed recipients: one the send would refuse is refused at Send;
   await out.tickOut(null, now);
   assert.equal(sent.length, before + 1);
   assert.equal(Buffer.from(sent.at(-1)!.raw, 'base64url').toString('utf8').match(/person\.number\.\d+@example\.org/g)?.length, 60);
+});
+
+test('cancelling a scheduled reply restores unread state on needs and fyi threads without affecting read threads', async () => {
+  const needsId = await thread('t-unread-needs');
+  const fyiId = await thread('t-unread-fyi');
+  const readId = await thread('t-read-needs');
+  inbox.updateThread(null, needsId, { state: 'needs', unread: true }, 'person');
+  inbox.updateThread(null, fyiId, { state: 'fyi', unread: true }, 'person');
+  inbox.updateThread(null, readId, { state: 'needs', unread: false }, 'person');
+  modified.length = 0;
+
+  await api('POST', '/api/inbox/outbox', { key: 'cancel-unread-needs', kind: 'reply', thread: needsId, sendAt: now + 3600_000, body: { text: 'Later reply.' } });
+  await api('POST', '/api/inbox/outbox', { key: 'cancel-unread-fyi', kind: 'reply', thread: fyiId, sendAt: now + 3600_000, body: { text: 'Later fyi reply.' } });
+  await api('POST', '/api/inbox/outbox', { key: 'cancel-read-needs', kind: 'reply', thread: readId, sendAt: now + 3600_000, body: { text: 'Later read reply.' } });
+
+  assert.equal((await api('POST', '/api/inbox/outbox/cancel-unread-needs/cancel')).status, 200);
+  assert.equal((await api('POST', '/api/inbox/outbox/cancel-unread-fyi/cancel')).status, 200);
+  assert.equal((await api('POST', '/api/inbox/outbox/cancel-read-needs/cancel')).status, 200);
+  await until('UNREAD mirrored back for both unread threads', () => ['t-unread-needs', 't-unread-fyi'].every((id) => modified.some((m) => m.thread === id && (m.body.addLabelIds as string[] | undefined)?.includes('UNREAD'))));
+
+  const needs = inbox.findThread(null, needsId)!;
+  const fyi = inbox.findThread(null, fyiId)!;
+  const read = inbox.findThread(null, readId)!;
+  assert.deepEqual([needs.state, needs.unread], ['draft', true]);
+  assert.deepEqual([fyi.state, fyi.unread], ['fyi', true]);
+  assert.deepEqual([read.state, read.unread], ['draft', false]);
+  assert.ok(modified.some((m) => m.thread === 't-unread-needs' && (m.body.addLabelIds as string[] | undefined)?.includes('UNREAD')), 'mirrors UNREAD back to Gmail for needs thread');
+  assert.ok(modified.some((m) => m.thread === 't-unread-fyi' && (m.body.addLabelIds as string[] | undefined)?.includes('UNREAD')), 'mirrors UNREAD back to Gmail for fyi thread');
+  assert.ok(!modified.some((m) => m.thread === 't-read-needs' && (m.body.addLabelIds as string[] | undefined)?.includes('UNREAD')), 'does not mark an already-read thread unread');
 });

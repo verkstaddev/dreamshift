@@ -183,6 +183,7 @@ class IssueRulesTest {
             val o = r.jsonObject
             i("m$k", status = o["status"].str()!!, assignee = o["assignee"].str(), group = o["group"].str(), doneAt = mgNow - o["doneAgoDays"]!!.jsonPrimitive.double * 86_400_000)
         }
+        for ((id, n) in mg["open"]!!.jsonObject) assertEquals("open in $id", n.jsonPrimitive.int, IssueRules.groupOpenCount(mgRows, id))
         for (c in mg["cases"]!!.jsonArray.map { it.jsonObject }) {
             val window = (c["windowDays"] as? JsonPrimitive)?.doubleOrNull?.let { it * 86_400_000 } ?: Double.POSITIVE_INFINITY
             val made = (c["made"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList()
@@ -274,6 +275,15 @@ class IssueRulesTest {
         assertTrue(IssueRules.changedFields(opened, refreshed, opened).isEmpty())
         val renamed = opened + ("title" to "Renamed")
         assertEquals(mapOf("title" to "Renamed"), IssueRules.changedFields(opened, refreshed, renamed))
+    }
+
+    @Test fun handingOffAfterARefreshOnlyAddsANoteTypedHere() {
+        val opened = mapOf("notes" to "Monday")
+        val refreshed = i("1", notes = "Tuesday")
+        assertNull(IssueRules.handOffNote(opened, refreshed, "Monday"))
+        assertNull(IssueRules.handOffNote(opened, refreshed, " Tuesday "))
+        assertNull(IssueRules.handOffNote(opened, refreshed, " "))
+        assertEquals("Use the PDF", IssueRules.handOffNote(opened, refreshed, "Use the PDF"))
     }
 
     @Test fun names() {

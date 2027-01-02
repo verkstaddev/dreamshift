@@ -149,6 +149,14 @@ test('Excel preview: a clock without hours starts at the minutes (built-in mm:ss
   assert.equal(formatNumber(sec(3725), 'h:mm:ss'), '01:02:05', 'a clock with hours is as before');
 });
 
+test('Excel preview keeps month codes when quoted text, a locale tag or hours sit next to them', () => {
+  assert.equal(formatNumber(46023, 'mmm "Sales"'), 'Jan Sales');
+  assert.equal(formatNumber(46023, 'yyyy-mm "Sales"'), '2026-01 Sales');
+  assert.equal(formatNumber(46023, 'mmmm[$-sv-SE]'), 'januari');
+  assert.equal(formatNumber(46023.5, 'h "hrs," mmm d'), '12 hrs, Jan 1');
+  assert.equal(formatNumber(46023 + 65 / 86400, 'd mmm mm"m" ss"s"'), '1 Jan 01m 05s');
+});
+
 test('number formats: a comma after the last digit shows thousands or millions (a report "in thousands")', () => {
   // Each comma that ends the digits divides by 1,000; one between digits stays the thousands separator.
   assert.equal(formatNumber(1234567, '#,##0,'), '1,235');
@@ -566,6 +574,19 @@ test('xlsx: filled formulas keep the sheet names in a 3-D reference', () => {
   ]);
 });
 
+test('xlsx: filled formulas keep defined names outside the sheet grid', () => {
+  const buf = zip({
+    'xl/workbook.xml': `<workbook xmlns:r="${R}"><sheets><sheet name="Totals" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>'
+      + '<row r="1"><c r="B1"><f t="shared" ref="B1:B2" si="0">A1/YTD2026+A1048577+A1048576</f><v>1</v></c></row>'
+      + '<row r="2"><c r="B2"><f t="shared" si="0"/><v>2</v></c></row>'
+      + '</sheetData></worksheet>',
+  });
+  const formulas = [...xlsxPage('names.xlsx', buf, '').matchAll(/data-f="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(formulas, ['A1/YTD2026+A1048577+A1048576', 'A2/YTD2026+A1048577+#REF!']);
+});
+
 test('xlsx: custom number format conditions choose the displayed scale', () => {
   const fmt = '[>=1000000]0.0,,"M";[>=1000]0.0,"K";0';
   const values = [12, 999, 1000, 1200, 1000000, 2500000];
@@ -586,6 +607,14 @@ test('number formats: a date with a named month or day, or without all its parts
   assert.deepEqual(shown, ['Jan-26', '5', 'January', 'Monday', 'Jan 5, 2026', '05 Jan 2026 14:30', 'Mon 5/1 2:30 PM', '2026年1月']);
   // All in numbers it stays year-month-day, the same in every country; so does an era, which is not read here.
   assert.deepEqual(['m/d/yy', 'dd.mm.yyyy hh:mm', 'ggge"年"m"月"d"日"'].map((f) => formatNumber(day, f)), ['2026-01-05', '2026-01-05 14:30', '2026-01-05']);
+});
+
+test('number formats: month and weekday names are in the language the format names', () => {
+  const day = 46386; // Wednesday 30 December 2026
+  const shown = ['[$-421]dd\\ mmmm\\ yyyy;@', '[$-id-ID]dddd, dd mmm yyyy', '[$-407]d. mmmm yyyy', '[$-40C]dddd d mmmm yyyy', '[$-C0A]mmmm yyyy', '[$-415]d mmmm yyyy', '[$-415]mmmm yyyy'].map((f) => formatNumber(day, f));
+  assert.deepEqual(shown, ['30 Desember 2026', 'Rabu, 30 Des 2026', '30. Dezember 2026', 'mercredi 30 décembre 2026', 'diciembre 2026', '30 grudnia 2026', 'grudzień 2026']);
+  // English, no language and the system's long date stay as they were.
+  assert.deepEqual(['[$-409]d mmmm yyyy', 'd mmmm yyyy', '[$-F800]dddd, mmmm dd, yyyy'].map((f) => formatNumber(day, f)), ['30 December 2026', '30 December 2026', 'Wednesday, December 30, 2026']);
 });
 
 test('number formats: a gap or a fill is no percent sign, date letter or digit (1,234, not 123,400%)', () => {
@@ -708,6 +737,26 @@ test('xlsx: an empty section of a number format shows nothing, as in Excel (0;-0
   const html = xlsxPage('s.xlsx', buf, '');
   const a = (row: number) => new RegExp(`<tr><th>${row}</th><td[^>]*>([^<]*)</td>`).exec(html)?.[1];
   assert.deepEqual([a(1), a(2), a(3)], ['12', '', '7']);
+});
+
+test('xlsx: a sheet that hides its zeros shows none, unless the format has a section for zero (Accounting "-")', () => {
+  const page = (view: string) => xlsxPage('s.xlsx', zip({
+    'xl/workbook.xml': `<workbook xmlns:r="${R}"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="0;\\-0;&quot;-&quot;"/></numFmts><cellXfs><xf/><xf numFmtId="164"/></cellXfs></styleSheet>',
+    // As Excel saves it with "Show a zero in cells that have zero value" off: the cells keep their 0.
+    'xl/worksheets/sheet1.xml': `<worksheet><sheetViews><sheetView ${view}workbookViewId="0"/></sheetViews><sheetData><row r="1"><c r="A1"><v>0</v></c><c r="B1"><f>1-1</f><v>0</v></c><c r="C1" s="1"><v>0</v></c><c r="D1"><v>5</v></c></row></sheetData></worksheet>`,
+  }), '');
+  const row = (html: string) => [.../<tr><th>1<\/th>(.*?)<\/tr>/.exec(html)![1]!.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].slice(0, 4).map((m) => m[1]);
+  assert.deepEqual(row(page('showZeros="0" ')), ['', '', '-', '5']);
+  assert.deepEqual(row(page('')), ['0', '0', '-', '5']);
+});
+
+test('number formats: without a 0 before the point a zero there is left out, as in Excel (#,### shows no 0)', () => {
+  const zero = ['#,###', '$#,###', '#,### "kg"', '#,###.00', '#,##0'].map((f) => formatNumber(0, f));
+  assert.deepEqual(zero, ['', '$', ' kg', '.00', '0']);
+  assert.deepEqual([0.5, 0.3, -0.3, 1234567].map((v) => formatNumber(v, '#,###')), ['1', '', '', '1,234,567']);
+  assert.equal(formatNumber(-0.5, '#.00'), '-.50');
 });
 
 test('pptx: slides in order, placeholders placed by the layout, text sizes, pictures, theme colours', () => {

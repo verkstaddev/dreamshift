@@ -49,7 +49,7 @@ struct TaskPatch {
             return .archive
         case "unarchive": return .unarchive
         case "restore":
-            // Undo: the state from before (Store.undoArchive).
+            // Undo of Archive or of a reminder: the state to put back (Store.restoreBody).
             guard let status = body["status"] as? String else { return nil }
             return TaskPatch(status: status, setPending: true, pending: body["pending"] as? String, setRemind: true, remindAt: body["remindAt"] as? Double)
         case "unremind": return .unremind

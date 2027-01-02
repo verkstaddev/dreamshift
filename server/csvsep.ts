@@ -7,8 +7,8 @@ const LEADING_BLANK = /^\uFEFF?(?:[^\S\r\n]*(?:\r\n|\r|\n))*/;
 /** How much of the text the separator rule reads: the first rows are enough, and a big file is not scanned twice. */
 const SAMPLE = 4096;
 
-/** A quoted field (a space or tab before it belongs to it), also one the sample cut short. */
-const QUOTED_FIELD = /(^|[,;\t\r\n])[ \t]*"(?:[^"]|"")*(?:"|$)/g;
+/** A quoted field (spaces before it belong to it, not a tab which may be the separator), also one the sample cut short. */
+const QUOTED_FIELD = /(^|[,;\t\r\n]) *"(?:[^"]|"")*(?:"|$)/g;
 
 const SEPARATORS = [',', ';', '\t'];
 
@@ -24,7 +24,8 @@ export function csvSeparator(text: string, { header = false }: { header?: boolea
   const directive = /^sep=([,;\t|])(?:\r\n?|\n)/i.exec(body);
   if (directive) body = body.slice(directive[0].length).replace(LEADING_BLANK, '');
   if (directive) return { sep: directive[1], body };
-  const records = body.slice(0, SAMPLE).replace(QUOTED_FIELD, '$1').split(/\r\n?|\n/);
+  // Keep quoted-only headers from disappearing when blank rows are filtered.
+  const records = body.slice(0, SAMPLE).replace(QUOTED_FIELD, header ? '$1x' : '$1').split(/\r\n?|\n/);
   // The sample may end halfway through a row: use that row only when it is all there is.
   if (body.length > SAMPLE && records.length > 1) records.pop();
   const rows = records.filter((r) => r.trim() !== '').slice(0, 5);

@@ -324,11 +324,7 @@ final class Store: ObservableObject {
         static func == (a: Flash, b: Flash) -> Bool { a.id == b.id }
     }
     @Published var flash: Flash?
-    /// `undoTask`: a reminder's Undo (takes the reminder back and opens that task again).
-    func show(_ text: String, undoTask: String? = nil, icon: String = "bell.fill") {
-        let id = undoTask
-        show(text, undo: id.map { i in { [weak self] in Task { await self?.run(i, "unremind") } } }, reopen: id, icon: icon)
-    }
+    func show(_ text: String, icon: String = "bell.fill") { show(text, undo: nil, reopen: nil, icon: icon) }
     func show(_ text: String, undo: (() -> Void)?, reopen: String?, next: String? = nil, icon: String = "checkmark") {
         let f = Flash(text: text, undo: undo, reopen: reopen, next: next, icon: icon)
         flash = f
@@ -344,14 +340,18 @@ final class Store: ObservableObject {
     /// its Undo runs `back`; a failed one says "Can't undo: …".
     /// `topic` names the step for `dropUndo`; `gone` is what a 404 means (a chat's step: "The chat is gone already.").
     func undoable(_ what: String, icon: String = "checkmark", topic: String? = nil, gone: String? = nil, back: @escaping () async throws -> Void) {
-        show(what, undo: { [weak self] in
+        show(what, undo: undoing(what, gone: gone, back: back), reopen: nil, icon: icon)
+        if let topic, let f = flash { undoTopic = (topic: topic, flash: f.id) } else { undoTopic = nil }
+    }
+    /// What the Undo of a toast runs: `back`; a failed one says "Can't undo: …".
+    private func undoing(_ what: String, gone: String?, back: @escaping () async throws -> Void) -> () -> Void {
+        return { [weak self] in
             Task {
                 do { try await back() } catch {
                     self?.show(tr("Can't undo: {what}. {why}", ["what": what, "why": Self.undoWhy(error, gone: gone)]), undo: nil, reopen: nil, icon: "exclamationmark.circle")
                 }
             }
-        }, reopen: nil, icon: icon)
-        if let topic, let f = flash { undoTopic = (topic: topic, flash: f.id) } else { undoTopic = nil }
+        }
     }
     /// Why an Undo did not go through, in the same words as Android's UndoText.why: the Task running it was cancelled
     /// ("Cancelled.", never the error's own text), the server no longer has the thing (`gone`, for a 404), else the
@@ -402,8 +402,7 @@ final class Store: ObservableObject {
         let cant = { (why: String) in self.show(tr("Can't undo: {what}. {why}", ["what": what, "why": why]), undo: nil, reopen: nil, icon: "exclamationmark.circle") }
         do {
             if NewChatUndo.wentOn(try await api.events(id)) { return cant(tr("The chat has work in it now. Delete it from its menu.")) }
-            _ = try? await api.action(id, "stop")
-            try await api.action(id, "delete")
+            try await api.action(id, "undo-create")
         } catch APIError.http(404, _) {
             return cant(tr("The chat is gone already."))
         } catch {
@@ -992,7 +991,7 @@ final class Store: ObservableObject {
         badgeDue = false
         // The badge counts what waits for me: on a shared server my own tasks only.
         // A teammate's task offered to me counts too (TaskItem.view puts it in my Needs you; server push.ts badgeFor).
-        let waiting = tasks.filter { $0.view == .input && (!isTeammates($0) || $0.ownerOffer.map { $0.to == me?.person && $0.taken != true } == true) }
+        let waiting = rolledUp.filter { $0.view == .input && (!isTeammates($0) || $0.ownerOffer.map { $0.to == me?.person && $0.taken != true } == true) }
         // Every saved server sends its own count (docs/multi-server-push.md): the badge is the sum, this one's from its list.
         let sid = api.pairing.id
         try? await UNUserNotificationCenter.current().setBadgeCount(api.pairing.isDemo ? waiting.count : PushBadges.set(sid, waiting.count))
@@ -1579,17 +1578,65 @@ final class Store: ObservableObject {
     /// Undo of Archive (and of Back to Bots): `t` is the chat from before it. The service's `restore` puts back its
     /// state, its reminder with the follow-up, and a turn that was running goes on, the same call as the web's Undo.
     func undoArchive(_ t: TaskItem) async {
+        await run(t.id, "restore", body: Self.archiveBack(t))
+    }
+    /// The body of `restore` that takes an archive of `t` back.
+    private static func archiveBack(_ t: TaskItem) -> [String: Any] {
         // Working between turns: the archive's stop ended that, so it comes back Stopped, with Resume, as on the web.
         let stopped = t.status == "working" && !t.busy
-        var body: [String: Any] = ["status": stopped ? "input" : t.status, "resume": t.busy]
-        if let pending = stopped ? "stopped" : t.pending { body["pending"] = pending }
+        return restoreBody(t, status: stopped ? "input" : t.status, pending: stopped ? "stopped" : t.pending, resume: t.busy)
+    }
+
+    /// Archive (and Back to Bots, To Scheduled) from the list, a row's swipe and menu: the toast says so, with Undo, as
+    /// Android's `listAction`. `t` is the chat from before it. Undo stays in the list, it does not open the chat.
+    func archive(_ t: TaskItem) async {
+        guard await run(t.id, "archive") else { return }
+        let what = t.isStandingBot ? tr("Back in Bots") : t.isWorkflow ? tr("Back in Scheduled") : tr("Archived")
+        undoable(what, icon: "archivebox", gone: tr("The chat is gone already.")) { [weak self] in
+            try await self?.perform(t.id, "restore", body: Self.archiveBack(t))
+        }
+    }
+
+    /// Unremind (the list's swipe and menu, the chat's clock and H): the chat is back at once, with Undo. `t` is the
+    /// chat from before it.
+    func unremind(_ t: TaskItem) async {
+        guard await run(t.id, "unremind") else { return }
+        showReminder(tr("Reminder removed"), before: t, icon: "bell.slash")
+    }
+    /// The toast of a reminder set, moved or removed: its Undo (`reminderUndo`) opens the chat again.
+    func showReminder(_ text: String, before: TaskItem?, icon: String = "bell.fill") {
+        show(text, undo: reminderUndo(text, before: before), reopen: before?.id, icon: icon)
+    }
+    /// Undo of a reminder set, moved or removed. `before` is the chat from before it, read before the call (the change
+    /// shows at once); nil (not loaded yet): no Undo rather than a wrong one.
+    func reminderUndo(_ what: String, before: TaskItem?) -> (() -> Void)? {
+        guard let before else { return nil }
+        return undoing(what, gone: tr("The chat is gone already.")) { [weak self] in
+            guard let self else { return }
+            let back = Self.reminderBack(before, now: self.task(before.id))
+            try await self.perform(before.id, back.action, body: back.body)
+        }
+    }
+    /// The call that puts the reminder of `before` back (Android's `reminderBack`): with one, `restore` with its time and
+    /// follow-up; with none, `unremind`, which also deletes a chat its follow-up was split off into. A reminder never
+    /// changes the chat's state, so that one stays as it is `now`, and a turn that ended meanwhile does not go on again.
+    static func reminderBack(_ before: TaskItem, now: TaskItem?) -> (action: String, body: [String: Any]) {
+        guard before.isReminded else { return ("unremind", [:]) }
+        let state = now ?? before
+        return ("restore", restoreBody(before, status: state.status, pending: state.pending, resume: false))
+    }
+
+    /// The body of `restore`: a state, and the reminder of `t` with its follow-up.
+    private static func restoreBody(_ t: TaskItem, status: String, pending: String?, resume: Bool) -> [String: Any] {
+        var body: [String: Any] = ["status": status, "resume": resume]
+        if let pending { body["pending"] = pending }
         if let at = t.remindAt { body["remindAt"] = at }
         if let then = t.remindThen {
             var r: [String: Any] = ["reply": then.reply]
             if let askId = then.askId { r["askId"] = askId }
             body["remindThen"] = r
         }
-        await run(t.id, "restore", body: body)
+        return body
     }
 
     /// Runs a task action: the result shows at once, the Mac gets it in the background.

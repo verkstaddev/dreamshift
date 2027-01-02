@@ -1,5 +1,6 @@
 package dev.taskdesk.mobile
 
+import dev.taskdesk.mobile.api.ChatEvent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -688,7 +689,7 @@ object Demo {
             }
             "archive" -> t.putAll(mapOf("status" to "archived", "pending" to null, "busy" to false, "archivedAt" to now))
             "unarchive" -> t.putAll(mapOf("status" to "input", "pending" to "done", "archivedAt" to null))
-            "restore" -> { // Undo of Archive (Store.undoArchive): the state from before
+            "restore" -> { // Undo of Archive or of a reminder (Store.restoreBody): the state to put back
                 t.putAll(mapOf("status" to b["status"], "pending" to b["pending"], "remindAt" to b["remindAt"], "remindThen" to b["remindThen"], "archivedAt" to null))
                 if (b["resume"] == true) work()
             }
@@ -704,6 +705,16 @@ object Demo {
             }
             "model" -> { t["provider"] = b["provider"]; t["model"] = b["model"] }
             "traits" -> t["traits"] = (b["traits"] as? Map<*, *>)?.takeIf { it.isNotEmpty() }
+            "undo-create" -> {
+                val events = list.map {
+                    ChatEvent(id = it["id"].toString(), kind = it["kind"].toString(), hidden = it["hidden"] as? String, labelKey = it["labelKey"] as? String)
+                }
+                if (NewChatUndo.wentOn(events)) throw dev.taskdesk.mobile.api.ApiException(409, tr("The chat has work in it now. Delete it from its menu."))
+                s.tasks.remove(t)
+                s.events.remove(id)
+                s.workUntil.remove(id)
+                return OK
+            }
             "stop" -> { t.putAll(mapOf("busy" to false, "status" to "input", "pending" to "stopped", "now" to null)); s.workUntil.remove(id) }
             "resume" -> work()
             "start-now" -> { t["placeWait"] = null; work() }

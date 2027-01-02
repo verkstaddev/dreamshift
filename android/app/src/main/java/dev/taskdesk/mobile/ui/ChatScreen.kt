@@ -178,6 +178,7 @@ fun chatRows(events: List<ChatEvent>, dockCardId: String? = null, picks: Set<Str
 /** What the chat menu does for the open task. */
 class TaskActions(
     val later: (Long) -> Unit,
+    val unremind: () -> Unit,
     val archive: () -> Unit,
     val unarchive: () -> Unit,
     val stop: () -> Unit,
@@ -208,7 +209,7 @@ class TaskActions(
     val priority: (on: Boolean, minutes: Int?) -> Unit = { _, _ -> },
     /** A task that waits for room starts on the server now (POST /api/tasks/:id/start-now). */
     val startNow: () -> Unit = {},
-    /** One call of the chat (compact, place, send-now, cancel-queued, unremind); the callback says whether it went through. */
+    /** One call of the chat (compact, place, send-now, cancel-queued); the callback says whether it went through. */
     val act: (name: String, body: Map<String, Any?>, done: (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     /** Reads the places for "Runs on". */
     val loadPlaces: () -> Unit = {},
@@ -1491,7 +1492,7 @@ private fun ChatOverflowMenu(
         if (!archived) DropdownMenuItem(text = { Text(tr("Remind me later…")) }, onClick = { onDismiss(); onRemindAt() })
         if ((task.remindAt ?: 0.0) > System.currentTimeMillis()) DropdownMenuItem(
             text = { Text(tr("Unremind")) },
-            onClick = { onDismiss(); actions.act("unremind", emptyMap()) {} },
+            onClick = { onDismiss(); actions.unremind() },
         )
         if (!archived && task.channel == null) {
             val pinned = dev.taskdesk.mobile.Pins.isPinned(task, me.orEmpty())

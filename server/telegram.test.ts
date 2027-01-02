@@ -15,6 +15,8 @@ process.env.TASKDESK_DATA = path.join(dir, 'data');
 process.env.TASKDESK_SECRETS_DIR = path.join(dir, 'secrets');
 process.env.HOME = dir;
 process.env.TASKDESK_MOBILE = '0';
+// No real agent answers a message of these tests.
+process.env.TASKDESK_CLAUDE = path.join(dir, 'no-claude');
 
 // The fake Bot API: one bot, updates queued by the test, every call recorded.
 const TOKEN = '123456789:AAtesttokentesttokentesttokentest01';
@@ -51,6 +53,7 @@ process.env.TASKDESK_TELEGRAM_API = `http://127.0.0.1:${(api.address() as { port
 
 const tg = await import('./telegram.ts');
 const ch = await import('./channels.ts');
+const { readChat } = await import('./chatlog.ts');
 
 after(() => {
   tg.telegramUnlink(null);
@@ -109,6 +112,46 @@ test('a file over 20 MB is said so, and its caption still counts', async () => {
   queue.push(big);
   const sent = (re: RegExp) => calls.some((c) => c.method === 'sendMessage' && re.test(String(c.body.text)));
   await until('both replies sent', () => sent(/up to 20 MB/) && sent(/fresh chat/), 3000);
+});
+
+test('a round video message is read like a video (#9172)', async () => {
+  calls.length = 0;
+  const round = msg(1001, '');
+  Object.assign(round.message, { text: undefined, video_note: { file_id: 'n', file_size: 30_000_000 } });
+  queue.push(round);
+  await until('the file limit is said', () => calls.some((c) => c.method === 'sendMessage' && /up to 20 MB/.test(String(c.body.text))), 3000);
+});
+
+test('a link set on words reaches the chat with its address in messages, captions and quotes', async () => {
+  const withLinks = msg(1001, '😀 read the notes and the docs');
+  Object.assign(withLinks.message, {
+    entities: [
+      { type: 'bold', offset: 3, length: 4 },
+      { type: 'text_link', offset: 3, length: 14, url: 'https://example.com/notes' },
+      { type: 'text_link', offset: 22, length: 8, url: 'https://example.com/docs' },
+    ],
+  });
+  const reply = msg(1001, '');
+  Object.assign(reply.message, {
+    text: undefined,
+    caption: 'see the post',
+    caption_entities: [{ type: 'text_link', offset: 4, length: 8, url: 'https://example.com/post' }],
+    reply_to_message: {
+      message_id: 1,
+      chat: { id: 1001, type: 'private' },
+      text: 'earlier notes',
+      entities: [{ type: 'text_link', offset: 8, length: 5, url: 'https://example.com/old' }],
+    },
+  });
+  queue.push(withLinks, reply);
+  const got = (text: string) => readChat(null).some((e) => e.from === 'person' && e.text === text);
+  await until(
+    'both messages logged with link addresses',
+    () =>
+      got('😀 read the notes (https://example.com/notes) and the docs (https://example.com/docs)') &&
+      got('(Replying to: "earlier notes (https://example.com/old)")\nsee the post (https://example.com/post)'),
+    3000,
+  );
 });
 
 const upload = (name: string) => {

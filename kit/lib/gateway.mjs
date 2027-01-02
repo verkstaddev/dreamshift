@@ -5,7 +5,8 @@
 // That folder holds connectors.json, secrets.json (keys and the bearer key), gateway-logins.json
 // (OAuth logins), google/ (Google logins); a person's key opens only that person's connectors.
 // - Local (stdio) connectors run here, one shared process each (`taskdesk run <name>`, keys from this user's store).
-//   Every client's initialize is answered from the one upstream initialize; request ids are mapped per client.
+//   Every client's initialize is answered from the one upstream initialize; request ids are mapped per client, and a
+//   client's notifications/cancelled goes to the process for that client's own request (`Local.cancel`).
 //   A GET opens the server's stream (Streamable HTTP, text/event-stream): the process's list_changed notifications
 //   (tools, prompts, resources) go to every open stream of that connector; its other notifications are dropped.
 // - HTTP connectors with a key (Linear, GitHub) are passed through with their headers filled in here.
@@ -290,6 +291,12 @@ function ownClientSecret(c, secret) {
 }
 
 const refreshing = new Map()
+/** The login saved for `name` when it is no longer `was` (a new sign-in or another renewal wrote it) and still fresh. */
+function replacedLogin(store, name, c, was) {
+  const l = loginOf(store, name, c)
+  if (!l?.accessToken || (l.accessToken === was.accessToken && l.refreshToken === was.refreshToken)) return undefined
+  return !l.expiresAt || l.expiresAt - Date.now() > 60_000 ? l : undefined
+}
 /** A valid access token for this connector, refreshed here when it is (nearly) expired or `force`. */
 export function accessToken(store, name, c, { force = false, failedToken = null, f = fetch, sleep } = {}) {
   const e = loginOf(store, name, c)
@@ -316,12 +323,18 @@ export function accessToken(store, name, c, { force = false, failedToken = null,
       // An own OAuth app's secret is read from the key store each time (a rotated one counts), never from a copy.
       const own = ownClientSecret(c, store.secret)
       const t = await tokenRequest(m.token_endpoint, { grant_type: 'refresh_token', refresh_token: now.refreshToken, resource: m.resource }, own === undefined ? now : { ...now, clientSecret: own }, f, { sleep })
+      // The person signed in again while the endpoint answered: that login is newer than this renewal and stays.
+      const newer = replacedLogin(store, name, c, now)
+      if (newer) return newer.accessToken
       const { error: _e, errorAt: _a, ...clean } = now
       // A copy an older sign-in kept of the own app's secret goes.
       if (own !== undefined) delete clean.clientSecret
       store.saveLogin(name, { ...clean, accessToken: t.access_token, refreshToken: t.refresh_token ?? now.refreshToken, expiresAt: t.expires_in ? Date.now() + t.expires_in * 1000 : undefined, refreshedAt: Date.now() })
       return t.access_token
     } catch (err) {
+      // A failed renewal of a login that a new sign-in has since replaced says nothing about the new one.
+      const newer = replacedLogin(store, name, c, e)
+      if (newer) return newer.accessToken
       // The provider's own trouble (still there after the retries): the login is fine, so it is not marked broken
       // and nobody is sent to sign in again; the next call renews it.
       if (err.kind === 'temporary') throw new Error(`${name}: the login could not be renewed just now (${err.message}): the provider had a temporary problem, try again in a moment`)
@@ -410,7 +423,8 @@ export async function startLogin(name, { redirect = LOCAL_REDIRECT, clientId: ho
   const verifier = crypto.randomBytes(32).toString('base64url')
   const state = crypto.randomBytes(16).toString('base64url')
   const u = new URL(m.authorization_endpoint)
-  u.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirect, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state, resource: m.resource, ...(m.scopes?.length ? { scope: m.scopes.join(' ') } : {}) }).toString()
+  // The address may carry a query of its own, which stays (RFC 6749 3.1).
+  for (const [k, v] of Object.entries({ response_type: 'code', client_id: clientId, redirect_uri: redirect, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state, resource: m.resource, ...(m.scopes?.length ? { scope: m.scopes.join(' ') } : {}) })) u.searchParams.set(k, v)
   const pending = Object.fromEntries(Object.entries(readJson(PENDING, {})).filter(([, p]) => p.expiresAt > now && p.connector !== name))
   pending[state] = { connector: name, serverUrl: c.url, redirectUri: redirect, verifier, clientId, ...(clientSecret ? { clientSecret } : {}), ...(c.oauthClient?.id && c.oauthClient.secret ? { ownSecret: true } : {}), tokenEndpoint: m.token_endpoint, resource: m.resource, expiresAt: now + PENDING_MS }
   writeJson(PENDING, pending)
@@ -551,6 +565,9 @@ function idOf(body) {
 
 // ---------- Local (stdio) connectors: one shared process ----------
 
+/** A client's request: its session and its own id, as the client wrote it (1 and "1" are two ids). */
+const requestKey = (session, id) => JSON.stringify([session, id])
+
 class Local {
   constructor(name, command, env, idleMs = IDLE_MS) {
     this.name = name
@@ -563,6 +580,8 @@ class Local {
     this.seq = 0
     this.timer = null
     this.busy = 0
+    // The requests that run now of clients with a session id, by `requestKey`: what a client may cancel.
+    this.requests = new Map()
   }
   start() {
     if (this.ready) return this.ready
@@ -617,8 +636,10 @@ class Local {
     const stdin = this.proc?.stdin
     if (stdin && !stdin.destroyed && stdin.writable) stdin.write(`${JSON.stringify(m)}\n`)
   }
-  call(method, params, ms = CALL_MS) {
+  /** `request`: the client's entry in `requests`, which gets the id the process knows the call by. */
+  call(method, params, ms = CALL_MS, request = null) {
     const id = `g${++this.seq}`
+    if (request) request.id = id
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => (this.pending.delete(id), reject(new Error(`${this.name}: ${method} timed out`))), ms)
       this.pending.set(id, { resolve: v => (clearTimeout(t), resolve(v)), reject: e => (clearTimeout(t), reject(e)) })
@@ -647,9 +668,31 @@ class Local {
     // Notifications from the server (list_changed, progress, log messages): to whoever listens (serve: noticeOf).
     if (m.id === undefined && typeof m.method === 'string') this.onNotify?.(m)
   }
-  /** One JSON-RPC message from a client; the answer (or null for a notification). */
-  async handle(msg) {
-    if (msg.id === undefined) return null
+  /**
+   * A client cancels a request: the process is told, under the id it knows, and the request ends. Nothing
+   * happens when that client has no such request running (never had, answered, cancelled before).
+   */
+  cancel(key, reason) {
+    const request = this.requests.get(key)
+    if (!request) return
+    request.cancelled = true
+    const waiting = this.pending.get(request.id)
+    // Not with the process yet (it still starts): `handle` does not send it.
+    if (!waiting) return
+    this.pending.delete(request.id)
+    this.write({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: request.id, ...(typeof reason === 'string' ? { reason } : {}) } })
+    waiting.reject(new Error(`${this.name}: cancelled`))
+  }
+  /** One JSON-RPC message from a client; the answer (or null for a notification). `session`: that client's session id
+   *  (`local`); without one it cannot cancel, since nothing tells its request ids from another client's. */
+  async handle(msg, session = null) {
+    if (msg.id === undefined) {
+      if (session && msg.method === 'notifications/cancelled') this.cancel(requestKey(session, msg.params?.requestId), msg.params?.reason)
+      return null
+    }
+    const key = session ? requestKey(session, msg.id) : null
+    const request = { id: null, cancelled: false }
+    if (key) this.requests.set(key, request)
     this.busy++
     clearTimeout(this.timer)
     this.timer = null
@@ -662,18 +705,22 @@ class Local {
       }
       if (init.error) return { jsonrpc: '2.0', id: msg.id, error: init.error }
       if (msg.method === 'ping') return { jsonrpc: '2.0', id: msg.id, result: {} }
-      const r = await this.call(msg.method, msg.params)
+      if (request.cancelled) throw new Error(`${this.name}: cancelled`)
+      const r = await this.call(msg.method, msg.params, CALL_MS, request)
       return { jsonrpc: '2.0', id: msg.id, ...r }
     } catch (e) {
       return rpcError(msg.id, e.message)
     } finally {
+      if (key && this.requests.get(key) === request) this.requests.delete(key)
       this.busy--
       if (this.proc) this.touch()
     }
   }
 }
 
-async function local(l, req, res, body, listen) {
+/** `sessions`: each client gets a session id at initialize and can cancel its requests. The gateway keeps no list of
+ *  them, so a client goes on with its id after the gateway restarted. */
+async function local(l, req, res, body, listen, sessions = false) {
   if (req.method === 'GET') return listen ? listen(req, res) : send(res, 405, '', { allow: 'POST' })
   if (req.method === 'DELETE') return send(res, 200, '{}')
   let j
@@ -683,9 +730,11 @@ async function local(l, req, res, body, listen) {
     return send(res, 400, rpcError(null, 'Parse error', -32700))
   }
   const list = Array.isArray(j) ? j : [j]
-  const answers = (await Promise.all(list.map(m => l.handle(m)))).filter(Boolean)
+  const session = sessions ? req.headers['mcp-session-id'] : null
+  const answers = (await Promise.all(list.map(m => l.handle(m, session)))).filter(Boolean)
   if (!answers.length) return send(res, 202, '')
-  send(res, 200, Array.isArray(j) ? answers : answers[0])
+  const opened = sessions && j?.method === 'initialize' && answers[0].result
+  send(res, 200, Array.isArray(j) ? answers : answers[0], opened ? { 'mcp-session-id': crypto.randomUUID() } : {})
 }
 
 // ---------- Server notifications: the GET stream (Streamable HTTP) ----------
@@ -1069,7 +1118,8 @@ export function serve({ hosts, port = gatewayPort(), fd = null, single, runComma
         }
       }
       // GET: the connector's stream of notifications (its lists changed), for as long as the client keeps it open.
-      return local(locals.get(id).l, req, res, body, (_rq, rs) => streams.open(id, rs))
+      // "Asks you" goes through Dreamshift (vaultmcp.ts), one client for all chats: no session ids there.
+      return local(locals.get(id).l, req, res, body, (_rq, rs) => streams.open(id, rs), !asksFirst(c))
     }
     return passThrough(store, name, c, req, res, body, f, keep)
   }

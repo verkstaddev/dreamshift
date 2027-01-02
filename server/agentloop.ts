@@ -26,11 +26,11 @@ import { writeFileAtomic } from '../kit/lib/writeatomic.cjs';
 /** Lines in a text; a final newline ends the last line and starts none ("a\nb\n" is 2, as git and `wc -l` count). */
 export const lineCount = (t: unknown) => (typeof t === 'string' && t ? t.replace(/\n$/, '').split('\n').length : 0);
 
-export type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
+export type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string }; /** Gemini's thought signature: goes back with the call */ extra_content?: unknown };
 export type Msg =
   | { role: 'system'; content: string }
   | { role: 'user'; content: string }
-  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[]; reasoning_details?: unknown[] }
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[]; reasoning_details?: unknown[]; reasoning_content?: string }
   | { role: 'tool'; tool_call_id: string; content: string };
 
 export type Session = {
@@ -119,12 +119,16 @@ const OUT_MAX = 30_000;
 /** The lines of one Read: OUT_MAX with room for the note on the rest. */
 const READ_MAX = OUT_MAX - 100;
 
-/** The chat completions URL of a base address: `https://openrouter.ai/api` → `…/api/v1/chat/completions`. */
+/** The chat completions URL of a base address: `https://openrouter.ai/api` → `…/api/v1/chat/completions`. One that ends in
+ *  its version, or in `/openai` right after it (DeepInfra's `…/v1/openai`), gets no second /v1. */
 export function chatUrl(base: string): string {
   const b = base.replace(/\/+$/, '');
   if (/\/chat\/completions$/.test(b)) return b;
-  return `${b}${/\/v\d+$/.test(b) ? '' : '/v1'}/chat/completions`;
+  return `${b}${/\/v\d+((beta\d*)?\/openai)?$/.test(b) ? '' : '/v1'}/chat/completions`;
 }
+
+/** The model list next to `chatUrl`. */
+export const modelsUrl = (base: string) => chatUrl(base).replace(/chat\/completions$/, 'models');
 
 // ---- session ----
 
@@ -174,10 +178,10 @@ export function repair(messages: Msg[]): Msg[] {
 
 // ---- the model call ----
 
-type Delta = { content?: string | null; /** the model's words when it declines (OpenAI, OpenRouter), in place of content */ refusal?: string | null; reasoning_details?: unknown[]; /** plain reasoning text (DeepSeek, Ollama, LM Studio, vLLM): shown, never sent back */ reasoning?: string | null; reasoning_content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
+type Delta = { content?: string | null; /** the model's words when it declines (OpenAI, OpenRouter), in place of content */ refusal?: string | null; reasoning_details?: unknown[]; /** plain reasoning text (DeepSeek, Kimi, Ollama, LM Studio, vLLM): shown; `reasoning_content` also goes back */ reasoning?: string | null; reasoning_content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string }; extra_content?: unknown }[] };
 type Chunk = { id?: string; model?: string; choices?: { delta?: Delta; message?: Delta; finish_reason?: string | null }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cost?: number }; error?: string | { message?: string; code?: number | string } };
 
-type Answer = { content: string; toolCalls: ToolCall[]; usage: LoopUsage | null; finish: string | null; reasoningDetails: unknown[]; /** plain reasoning text, for the chat's thinking step */ reasoning: string; refusal?: string };
+type Answer = { content: string; toolCalls: ToolCall[]; usage: LoopUsage | null; finish: string | null; reasoningDetails: unknown[]; /** plain reasoning text, for the chat's thinking step */ reasoning: string; /** the server's own `reasoning_content`, sent back with the message */ reasoningContent?: string; refusal?: string };
 
 /** For the request body: a string cut through an emoji (a long command output or file line cut to size) ends in half
  *  of a surrogate pair, which JSON.stringify writes as a lone `\ud83c`. That is not valid JSON for every API (the
@@ -431,7 +435,9 @@ export function thoughtText(ans: { reasoning?: string; reasoningDetails?: unknow
 /** Reads an SSE stream (or a plain JSON answer from a server that does not stream) into one answer. */
 async function readStream(res: Response, model: string): Promise<Answer> {
   const ans: Answer = { content: '', toolCalls: [], usage: null, finish: null, reasoningDetails: [], reasoning: '' };
-  const calls: { id: string; name: string; args: string }[] = [];
+  const calls: { id: string; name: string; args: string; extra?: unknown }[] = [];
+  /** Where an index that came again for another call goes on in `calls`. */
+  const moved = new Map<number | undefined, number>();
   let id = '';
   let usedModel = model;
   const take = (c: Chunk) => {
@@ -446,16 +452,22 @@ async function readStream(res: Response, model: string): Promise<Answer> {
       // Reasoning models (OpenRouter): reasoning_details go back with the assistant message, else some refuse the
       // next call (thought signatures) or lose their thread.
       if (Array.isArray(d?.reasoning_details)) for (const r of d.reasoning_details) mergeDetail(ans.reasoningDetails, r);
+      if (typeof d?.reasoning_content === 'string') ans.reasoningContent = (ans.reasoningContent ?? '') + d.reasoning_content;
       const plain = d?.reasoning ?? d?.reasoning_content;
       if (typeof plain === 'string' && ans.reasoning.length < 200_000) ans.reasoning += plain;
       for (const t of d?.tool_calls ?? []) {
         // A delta without an index (some servers): a new call when it brings a new id, else the last one goes on.
         const last = calls.length - 1;
-        const i = t.index ?? (last < 0 || (t.id && calls[last]?.id && t.id !== calls[last].id) ? calls.length : last);
+        let i = moved.get(t.index) ?? t.index ?? (last < 0 || (t.id && calls[last]?.id && t.id !== calls[last].id) ? calls.length : last);
+        // Some servers number every parallel call 0: a new id that brings a name is a new call. A new id alone is not:
+        // older vLLM gives every piece of a call one.
+        if (t.id && t.function?.name && calls[i]?.name && t.id !== calls[i].id) moved.set(t.index, (i = calls.length));
         calls[i] ??= { id: '', name: '', args: '' };
         if (t.id) calls[i].id = t.id;
         if (t.function?.name) calls[i].name += t.function.name;
         if (t.function?.arguments) calls[i].args += t.function.arguments;
+        // Gemini signs its calls here and refuses the next request (400) when a signature is missing.
+        if (t.extra_content) calls[i].extra = t.extra_content;
       }
       if (ch.finish_reason) ans.finish = ch.finish_reason;
     }
@@ -506,7 +518,7 @@ async function readStream(res: Response, model: string): Promise<Answer> {
     if (!done && !ans.finish) throw new Error('Model stream ended before completion');
   }
   if (ans.usage) ans.usage = { ...ans.usage, id: ans.usage.id || id, model: usedModel };
-  ans.toolCalls = calls.filter(Boolean).map((c, i) => ({ id: c.id || `call_${Date.now().toString(36)}_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' } }));
+  ans.toolCalls = calls.filter(Boolean).map((c, i) => ({ id: c.id || `call_${Date.now().toString(36)}_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' }, ...(c.extra ? { extra_content: c.extra } : {}) }));
   return ans;
 }
 
@@ -991,9 +1003,9 @@ export async function runLoop(o: LoopOptions, message: string, sessionId: string
     // A truncated completion is incomplete even if its tool arguments parse. Drop its calls from the session too.
     const toolCalls = wasCut ? [] : ans.toolCalls;
     const text = ans.content.trim() + (wasCut ? CUT_NOTE : '');
-    // OpenRouter's reasoning_details (thought signatures) go back with the message; plain reasoning text does not
-    // (servers that do not know the field may refuse it).
-    const reasoning = ans.reasoningDetails.length ? { reasoning_details: ans.reasoningDetails } : {};
+    // OpenRouter's reasoning_details (thought signatures) go back with the message, else the reasoning_content of a server
+    // that sent one: DeepSeek and Kimi refuse the next call without it. Others never get a field they may not know.
+    const reasoning = ans.reasoningDetails.length ? { reasoning_details: ans.reasoningDetails } : ans.reasoningContent !== undefined ? { reasoning_content: ans.reasoningContent } : {};
     // An empty answer without tool calls is not kept: APIs refuse an assistant message without content.
     if (toolCalls.length) s.messages.push({ role: 'assistant', content: ans.content || null, tool_calls: toolCalls, ...reasoning });
     else if (ans.content) s.messages.push({ role: 'assistant', content: ans.content, ...reasoning });

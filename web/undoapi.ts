@@ -8,7 +8,7 @@
 
 import { recordCant, record, history, pendingWhile, undoable, undoNewChat, type NewChatCalls, type RemoveChat, type UndoArea, type UndoStep } from "./undo.ts";
 import { t } from "./i18n.ts";
-import type { plainApi } from "./api.ts";
+import type { AccountOrderBefore, plainApi, RemovedPlace } from "./api.ts";
 
 type Fn = (...a: never[]) => Promise<unknown>;
 /** What an inverse calls: api.ts without the undo wrapper. */
@@ -157,7 +157,20 @@ export const UNDO_TABLE: Record<string, Entry> = {
       return id ? () => api.removePlace(...([id] as never[])) : null;
     },
   },
-  removePlace: { what: () => t("Removed a place"), why: () => t("Add it again in Places (⇧P).") },
+  // With the place it was (Environments.tsx, Places.tsx) Z adds it back, as the default again if it was.
+  removePlace: {
+    what: (a) => (a[1] ? t("Removed {name}", { name: (a[1] as RemovedPlace).place.name }) : t("Removed a place")),
+    why: () => t("Add it again in Places (⇧P)."),
+    area: "places",
+    inverse: (api, a) => {
+      const was = a[1] as RemovedPlace | undefined;
+      if (!was) return null;
+      return async () => {
+        await api.addPlace(...([was.place] as never[]));
+        if (was.default) await api.defaultPlace(...([a[0]] as never[]));
+      };
+    },
+  },
   addProvider: {
     what: () => t("Added a provider"),
     area: "providers",
@@ -185,7 +198,12 @@ export const UNDO_TABLE: Record<string, Entry> = {
   signInOnComputer: { what: () => t("Opened a sign-in page on your computer"), why: () => t("Close the page there; nothing was signed in yet.") },
   accountRemove: { what: () => t("Removed a Claude account"), why: () => t("Add it again with ⇧A.") },
   removeAccount: { what: () => t("Removed a Claude account"), why: () => t("Add it again with ⇧A.") },
-  providerAccountOrder: { what: () => t("Changed the account order"), why: () => t("Change it again in Models.") },
+  providerAccountOrder: {
+    what: (a) => (a[2] ? t("Changed the order of the {name} accounts", { name: (a[2] as AccountOrderBefore).name }) : t("Changed the account order")),
+    why: () => t("Change it again in Models."),
+    area: "providers",
+    inverse: (api, a) => (a[2] ? () => api.providerAccountOrder(...([a[0], (a[2] as AccountOrderBefore).order] as never[])) : null),
+  },
   providerAccountSharing: { what: () => t("Changed who may use an account"), why: () => t("Change it again on the account.") },
   accountSharing: { what: () => t("Changed who may use an account"), why: () => t("Change it again on the account.") },
   usagePlan: { what: () => t("Set an account's plan"), why: () => t("Pick the plan again on the Usage page.") },

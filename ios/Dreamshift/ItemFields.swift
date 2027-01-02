@@ -1,7 +1,7 @@
 import Foundation
 
 /// The chat rows come from the item (shared/contracts/chatitem.schema.json): the app asks for the events page with
-/// `item=1` (API.eventsPath), and the server sends each event once, as its item plus what the item does not carry
+/// `item=2` (API.eventsPath), and the server sends each event once, as its item plus what the item does not carry
 /// (server/phoneitems.ts). The views read the event's fields, so every event is filled from its item when it is
 /// decoded: each field the event leaves out is taken from the item. An older server sends the event's own fields
 /// (and maybe no item), which then stay as they are. The same rule as Android's ItemFields.kt, both run every case of
@@ -17,8 +17,12 @@ extension ChatEvent {
         func some(_ s: String?) -> String? { (s ?? "").isEmpty ? nil : s }
         switch (kind, item) {
         case ("user", .userMessage(let x)): e.text = e.text ?? some(x.text)
+        // An agent text's `phase` stays in the item (this app does not read it).
         case ("assistant", .assistantMessage(let x)): e.text = e.text ?? some(x.text)
-        case ("status", .notice(let x)): e.text = e.text ?? some(x.text)
+        case ("status", .notice(let x)):
+            e.text = e.text ?? some(x.text)
+            e.icon = e.icon ?? some(x.icon)
+            e.tone = e.tone ?? some(x.tone.rawValue)
         case ("orchestrator", .notice(let x)):
             e.text = e.text ?? some(x.text)
             e.reason = e.reason ?? some(x.detail)
@@ -43,6 +47,9 @@ extension ChatEvent {
             e.icon = e.icon ?? some(x.icon)
             e.sizeKey = e.sizeKey ?? some(x.sizeKey)
             e.sizeVars = e.sizeVars ?? x.sizeVars
+            e.trigger = e.trigger ?? some(x.trigger.rawValue)
+            e.before = e.before ?? x.before
+            e.after = e.after ?? x.after
         case ("command", .command(let x)):
             e.command = e.command ?? some(x.command)
             e.output = e.output ?? some(x.output)

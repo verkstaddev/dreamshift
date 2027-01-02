@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { chatUrl, complete, loadSession, repair, runLoop, askOnce, runCommand, runBuiltin, LoopHttpError, type LoopUsage, type Msg } from './agentloop.ts';
+import { chatUrl, modelsUrl, complete, loadSession, patientFetch, repair, runLoop, askOnce, runCommand, runBuiltin, LoopHttpError, type LoopUsage, type Msg } from './agentloop.ts';
 import { loopEndpoint, loopFunctionName, loopInstructions, loopIntro, loopWindow, _resetLoopWindowCache, ollamaWindow, OLLAMA_LOOP_WINDOW, INSTRUCTIONS_MAX } from './loopturn.ts';
 import { loopGuard, matches, preToolHooks } from './loophooks.ts';
 import { REPO_FILE_MAX } from './safefile.ts';
@@ -68,6 +68,9 @@ test('chatUrl adds /v1/chat/completions where needed', () => {
   assert.equal(chatUrl('https://openrouter.ai/api'), 'https://openrouter.ai/api/v1/chat/completions');
   assert.equal(chatUrl('http://127.0.0.1:1234/v1/'), 'http://127.0.0.1:1234/v1/chat/completions');
   assert.equal(chatUrl('http://127.0.0.1:11434'), 'http://127.0.0.1:11434/v1/chat/completions');
+  assert.equal(chatUrl('https://api.deepinfra.com/v1/openai'), 'https://api.deepinfra.com/v1/openai/chat/completions');
+  assert.equal(chatUrl('https://example.com/v2/proxy'), 'https://example.com/v2/proxy/v1/chat/completions');
+  assert.equal(modelsUrl('https://api.deepinfra.com/v1/openai/'), 'https://api.deepinfra.com/v1/openai/models');
 });
 
 test('tool names are valid function names, unique and short', () => {
@@ -86,6 +89,14 @@ test('endpoints: bearer key; a custom endpoint also gets x-api-key', () => {
   const custom = loopEndpoint({ id: 'custom', kind: 'anthropic', name: 'Gateway', baseUrl: 'https://gw.example.com/', models: [] }, 'k2');
   assert.equal(custom.baseUrl, 'https://gw.example.com');
   assert.equal(custom.headers['x-api-key'], 'k2');
+});
+
+test('endpoints: a model server nearby is asked without the 5-minute limit of fetch, a remote one as before (#9114)', () => {
+  const fetchOf = (kind: 'lmstudio' | 'anthropic' | 'openrouter', baseUrl?: string) => loopEndpoint({ id: 'x', kind, name: 'X', baseUrl, models: [] }, null).fetch;
+  assert.equal(fetchOf('lmstudio'), patientFetch);
+  assert.equal(fetchOf('anthropic', 'http://192.168.1.20:8000'), patientFetch);
+  assert.equal(fetchOf('anthropic', 'https://gw.example.com'), undefined);
+  assert.equal(fetchOf('openrouter'), undefined);
 });
 
 test('a turn with tool calls: writes a file, streams text, reports usage, saves the session', async () => {
@@ -460,6 +471,44 @@ test('Stop ends a tool call that hangs', async () => {
   assert.ok(Date.now() - t0 < 5000);
 });
 
+test('reasoning_content goes back with every answer, also in the next turn (DeepSeek and Kimi answer 400 without it)', async () => {
+  const s = await fakeServer([
+    { raw: [{ choices: [{ delta: { reasoning_content: 'I need ' } }] }, { choices: [{ delta: { reasoning_content: 'the date.' } }] }], calls: [{ name: 'Bash', args: { command: 'date' } }] },
+    { raw: [{ choices: [{ delta: { reasoning_content: 'Got it.' } }] }], text: 'Today.' },
+    { text: 'Bye.' },
+  ]);
+  await runLoop(base(s.url, 'reasoning'), 'what day is it?', 'loop-r');
+  await runLoop(base(s.url, 'reasoning'), 'thanks', 'loop-r');
+  await s.close();
+  const sent = s.seen[2].req.messages.flatMap((m) => (m.role === 'assistant' ? [m.reasoning_content] : []));
+  assert.deepEqual(sent, ['I need the date.', 'Got it.']);
+});
+
+test("a tool call's extra_content goes back with it (Gemini's thought signature: 400 without it)", async () => {
+  const extra_content = { google: { thought_signature: 'sig-a' } };
+  const s = await fakeServer([
+    { raw: [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'g1', function: { name: 'Bash', arguments: '{"command":"date"}' }, extra_content }] } }] }], finish: 'tool_calls' },
+    { text: 'Today.' },
+  ]);
+  await runLoop(base(s.url, 'signature'), 'what day is it?', 'loop-g');
+  await s.close();
+  const sent = s.seen[1].req.messages.flatMap((m) => (m.role === 'assistant' ? (m.tool_calls ?? []) : []));
+  assert.deepEqual(sent.map((c) => c.extra_content), [extra_content]);
+});
+
+test('parallel tool calls that all come with index 0 stay separate calls (#9171)', async () => {
+  const piece = (id: string | undefined, name: string | undefined, args: string) => ({ choices: [{ delta: { tool_calls: [{ index: 0, id, function: { name, arguments: args } }] } }] });
+  const s = await fakeServer([
+    // The last piece has a new id but no name: older vLLM sends the rest of a call like that.
+    { raw: [piece('a', 'Bash', '{"command":"echo a"}'), piece('b', 'Bash', '{"comm'), piece(undefined, undefined, 'and":"ec'), piece('c', undefined, 'ho b"}')], finish: 'tool_calls' },
+    { text: 'done' },
+  ]);
+  const outs: string[] = [];
+  await runLoop({ ...base(s.url, 'index0'), onTool: (_i, _n, _a, res) => res && outs.push(res.text) }, 'go', 'loop-i0');
+  await s.close();
+  assert.deepEqual(outs, ['a', 'b']);
+});
+
 test('answers: an empty one is not saved, a cut one says so, reasoning_details go back, index-less tool deltas', async () => {
   const s = await fakeServer([
     { raw: [
@@ -656,6 +705,29 @@ test("loopWindow: an OpenRouter routing variant (:nitro) has its plain model's w
   const or = { id: 'or-variant', kind: 'openrouter' } as never;
   assert.equal(await loopWindow(or, 'acme/m:nitro', 'k', f), 32_768);
   assert.equal(await loopWindow(or, 'acme/m:free', 'k', f), 8_192);
+});
+
+test('loopWindow: a custom endpoint chat gets the context its server lists, else 128k (#9113)', async (t) => {
+  const prevEnv = process.env.TASKDESK_LOOP_CONTEXT;
+  delete process.env.TASKDESK_LOOP_CONTEXT;
+  _resetLoopWindowCache();
+  t.after(() => {
+    _resetLoopWindowCache();
+    if (prevEnv !== undefined) process.env.TASKDESK_LOOP_CONTEXT = prevEnv;
+  });
+  const p = { id: 'custom-window', kind: 'anthropic', baseUrl: 'http://127.0.0.1:8000' } as never;
+  let model: Record<string, unknown> = {};
+  const f = (async (url: string) => {
+    assert.equal(url, 'http://127.0.0.1:8000/v1/models');
+    return new Response(JSON.stringify({ data: [{ id: 'other', max_model_len: 4096 }, { id: 'm', ...model }] }));
+  }) as unknown as typeof fetch;
+  assert.equal(await loopWindow(p, 'm', null, f), 128_000, 'the server does not say: the default');
+  for (const field of ['max_model_len', 'context_length', 'context_window']) {
+    model = { [field]: 32_768 };
+    assert.equal(await loopWindow(p, 'm', null, f), 32_768, field);
+  }
+  model = { meta: { n_ctx: 32_768, n_ctx_train: 131_072 } };
+  assert.equal(await loopWindow(p, 'm', null, f), 32_768, 'llama.cpp: the context it runs with, not the trained one');
 });
 
 test('loopWindow: LM Studio chats get the context their model is loaded with, else 32k', async (t) => {

@@ -611,6 +611,9 @@ test('answered: a reply in one Slack thread of a DM does not close the DM', () =
   assert.equal(inbox.isAnswered({ messages: [m('a', 1), m('b', 2, true)] }), true);
   assert.equal(inbox.isAnswered({ messages: [m('a', 1), m('b', 2, true), m('c', 3)] }), false);
   assert.equal(inbox.isAnswered({ messages: [m('a', 1)] }), false);
+  // Sent from here: it answers what was there when it was written (`upTo`), not what came in until it went out.
+  assert.equal(inbox.isAnswered({ messages: [m('a', 1), m('b', 2), { ...m('c', 3, true), upTo: at(1) }] }), false);
+  assert.equal(inbox.isAnswered({ messages: [m('a', 1), m('b', 2), { ...m('c', 3, true), upTo: at(2) }] }), true);
   // A ready draft newer than my last message: a reply is still due.
   assert.equal(inbox.isAnswered({ messages: [m('a', 1), m('b', 2, true)], draft: { text: 'y', at: at(3), by: 'agent', state: 'ready' } as never }), false);
 });

@@ -336,6 +336,9 @@ export function createShare(opts: {
     };
     delete updated.paused;
     save(list.map((s) => (s.id === existing.id ? updated : s)));
+    for (const person of existing.people) {
+      if (!cleanPeople.includes(person)) endShareConnections({ id: existing.id, person });
+    }
     return updated;
   }
   const share: MeshShare = {
@@ -359,6 +362,7 @@ export function pauseShare(id: string): boolean {
   if (!found) return false;
   if (found.paused) return true;
   save(list.map((s) => (s.id === id ? { ...s, paused: true } : s)));
+  endShareConnections({ id });
   return true;
 }
 
@@ -385,7 +389,7 @@ export function sendShareNotFound(req: http.IncomingMessage, res: http.ServerRes
 
 /**
  * The open proxied connections of each share (an event stream, a long download, a WebSocket) with the person each
- * is for: deleting or pausing a share, or removing a person from the server, ends them too. The checks run when a
+ * is for: deleting or pausing a share, removing a person from it on re-share, or removing a person from the server, ends them too. The checks run when a
  * request starts, so without this an open stream would keep flowing.
  */
 const live = new Map<string, Set<{ person: string | null; end: () => void }>>();

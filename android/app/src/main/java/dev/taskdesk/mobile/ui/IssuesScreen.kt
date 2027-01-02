@@ -758,11 +758,11 @@ private fun IssueEditor(
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
-                    value = text, onValueChange = { text = it.replace("\n", " ") }, label = { Text(if (issue == null) tr("What needs doing") else tr("Title")) },
+                    value = text, onValueChange = { text = it.take(500).replace("\n", " ") }, label = { Text(if (issue == null) tr("What needs doing") else tr("Title")) },
                     modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
                 if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = p.danger)
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(tr("Notes")) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedTextField(value = notes, onValueChange = { notes = it.take(20_000) }, label = { Text(tr("Notes")) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 if (issue == null && group == null && labels.isEmpty()) Text(tr("Without a group or tags, we sort and tag it for you."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
 
                 if (!simple) {
@@ -816,7 +816,7 @@ private fun IssueEditor(
                     Text(if (queued) tr("An agent starts it when {keys} is done", "keys" to keys) else tr("Waits for {keys}", "keys" to keys), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 } else if (issue != null && !IssueRules.closed(issue)) {
                     HorizontalDivider(color = p.line)
-                    TextButton(enabled = onHandOff != null && !offline, onClick = { onHandOff?.invoke(notes.takeIf { it.trim() != issue.notes.orEmpty().trim() && it.isNotBlank() }) }) {
+                    TextButton(enabled = onHandOff != null && !offline, onClick = { onHandOff?.invoke(IssueRules.handOffNote(opened, issue, notes)) }) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.padding(end = 4.dp).size(IconSize.inline))
                         Text(tr("Let an agent do it"))
                     }

@@ -659,7 +659,7 @@ export const FR_TODOS: Record<string, string> = {
   "Connect Gmail or Slack under Connectors {key}; it shows here then.": "Connectez Gmail ou Slack dans Connecteurs {key} ; cela s’affiche ensuite ici.",
   // Blocked by (web/IssueBlockers.tsx)
   "An agent starts it when {keys} is done": "Un agent la commence dès que {keys} est terminée",
-  "Start it when {keys} is done": "Commence-la dès que {keys} est terminée",
+  "Start it when {keys} is done": "Commencez-la dès que {keys} est terminée",
   "It waited for {keys}, which won't be done, so it does not start": "Elle attendait {keys}, qui ne sera pas faite, donc elle ne démarre pas",
   "{keys} won't be done": "{keys} ne sera pas faite",
   "A to-do you don't see": "Une tâche que vous ne voyez pas",

@@ -883,7 +883,7 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     }
 
     /// The event as a typed item (shared/contracts/chatitem.schema.json, Gen/ChatItem.swift). The events page sends each
-    /// field once (`item=1`, server/phoneitems.ts): the fields above that the event leaves out are filled from it when
+    /// field once (`item=2`, server/phoneitems.ts): the fields above that the event leaves out are filled from it when
     /// it is decoded (ItemFields.swift), and some views read it directly (keep, a thought, an exit code, a file change,
     /// a notice's action, a message's origin). A broken or unknown item reads as `.unknown` and never fails the chat.
     var item: ChatItem?
@@ -1963,8 +1963,10 @@ struct API {
         let q = [folded ? "folded=1" : nil, limit.map { "limit=\($0)" }, b, API.itemShape, since.map { "since=" + API.queryPart($0) }].compactMap { $0 }
         return "/api/tasks/\(id)/events" + (q.isEmpty ? "" : "?" + q.joined(separator: "&"))
     }
-    /// The app reads each event's item (ItemFields.swift): the server sends every field once (server/phoneitems.ts).
-    static let itemShape = "item=1"
+    /// The app reads each event's item (ItemFields.swift): the server sends every field once (server/phoneitems.ts;
+    /// `item=2`, builds before it sent `item=1`, which keeps a few small values on the event too). A server from before
+    /// `item=2` answers the older shape, which the app reads as well.
+    static let itemShape = "item=2"
     /// The open chat's poll (ChatModel.load): the chat's end like `events(_:etag:)`, and with `since` (the version of
     /// the chat the model has) only what changed after it (server eventsroute.ts): `delta` then, not a page. A server
     /// that does not know `since`, or that cannot answer from that version (it restarted, or more changed than a page),

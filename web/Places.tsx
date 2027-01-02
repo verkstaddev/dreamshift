@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ariaKeys, numberKey } from "./keys.ts";
 import { record } from './undo.ts';
+import { useAfterUndo } from './useAfterUndo.ts';
+import { placeSaveBody } from './envmap.ts';
 import { api, type MeshDevice, type Place, type Task } from './api.ts';
 import { deviceGroups } from './devicegroups.ts';
 import { I } from './icons.tsx';
@@ -114,6 +116,8 @@ export function PlacePicker({ places, current, onPick, onClose }: { places: Plac
 export function PlacesDialog({ task, onClose, onDone, title, startAdding = false }: { task?: Task | null; onClose: () => void; onDone: (message: string) => void; /** the heading on Settings › Environments */ title?: ReactNode; /** open with the form to add one */ startAdding?: boolean }) {
   const tr = useT();
   const { places: all, reload: load, setPlaces } = usePlaces();
+  // Z of a place added or removed (the undo table's steps): the list reads again.
+  useAfterUndo('places', () => load(true));
   // Refresh (R) checks every place again, which takes a moment: the button shimmers until the list is back.
   const [checking, setChecking] = useState(false);
   const reload = (fresh = false) => {
@@ -194,8 +198,9 @@ export function PlacesDialog({ task, onClose, onDone, title, startAdding = false
   const remove = (p: Place) => {
     setError(null);
     setPlaces((l) => l?.filter((x) => x.id !== p.id) ?? l);
+    const undoPlace = placeSaveBody(p, p.name);
     api
-      .removePlace(p.id)
+      .removePlace(p.id, undoPlace ? { place: undoPlace, default: p.default } : undefined)
       .catch((e) => (setError((e as Error).message), reload()));
   };
   const removeDevice = (d: MeshDevice) => {

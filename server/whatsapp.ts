@@ -414,13 +414,17 @@ export async function unlink(person: string | null): Promise<WaStatus> {
   }
   conns.delete(key);
   fs.rmSync(authDir(person), { recursive: true, force: true });
-  // The shares end with the number: a number linked later carries no guest and no open code until shared again.
-  const { guests, invites } = readConfig(person);
-  if (Object.keys(guests ?? {}).length || Object.keys(invites ?? {}).length) {
-    for (const g of new Set(Object.values(guests ?? {}))) if (readConfig(g).line === person) writeConfig(g, { line: null, replyTo: null });
-    writeConfig(person, { guests: {}, invites: {} });
-  }
+  endShares(person);
   return status(person);
+}
+
+/** The shares end with the link, in the app or on the phone: a number linked later carries no guest and no open code
+ *  until shared again. */
+function endShares(person: string | null) {
+  const { guests, invites } = readConfig(person);
+  if (!Object.keys(guests ?? {}).length && !Object.keys(invites ?? {}).length) return;
+  for (const g of new Set(Object.values(guests ?? {}))) if (readConfig(g).line === person) writeConfig(g, { line: null, replyTo: null });
+  writeConfig(person, { guests: {}, invites: {} });
 }
 
 /** Forgets the chat task: the next message starts a fresh one. */
@@ -520,6 +524,7 @@ async function connect(person: string | null, opts: { pair?: string | null; fres
         conn.stopped = true;
         dropQrFile(conn);
         fs.rmSync(authDir(person), { recursive: true, force: true });
+        endShares(person);
         return;
       }
       // Linking ended without a scan (the QR codes ran out): stop until the person starts it again.
@@ -588,6 +593,7 @@ export function quotedText(raw: WAMessage['message']): string | undefined {
     msg.audioMessage?.contextInfo?.quotedMessage ??
     msg.imageMessage?.contextInfo?.quotedMessage ??
     msg.videoMessage?.contextInfo?.quotedMessage ??
+    msg.ptvMessage?.contextInfo?.quotedMessage ??
     msg.documentMessage?.contextInfo?.quotedMessage ??
     msg.stickerMessage?.contextInfo?.quotedMessage;
   const q = quoted ? inner(quoted) : null;
@@ -646,7 +652,8 @@ async function incoming(person: string | null, sock: Socket, m: WAMessage, told:
   const quoted = quotedText(m.message);
   let audio: Buffer | undefined;
   const files: string[] = [];
-  const media = msg.audioMessage ?? msg.imageMessage ?? msg.videoMessage ?? msg.documentMessage ?? msg.stickerMessage;
+  // ptvMessage: a round video message.
+  const media = msg.audioMessage ?? msg.imageMessage ?? msg.videoMessage ?? msg.ptvMessage ?? msg.documentMessage ?? msg.stickerMessage;
   // A file that does not download (or is over maxFile, left on WhatsApp's servers) never takes the message and its
   // caption with it.
   let lost: InMsg['lostFile'] = overMaxFile(whatsappChannel, Number((media as { fileLength?: unknown } | undefined)?.fileLength ?? 0)) ? 'big' : false;

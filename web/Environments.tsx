@@ -226,9 +226,8 @@ export function EnvironmentsPage({ flash, servers, mesh, places: placesOn, serve
       const p = places?.find((x) => x.id === d.place) as Place | undefined;
       setPlaces((l) => l?.filter((x) => x.id !== d.place) ?? l);
       const undoPlace = p ? placeSaveBody(p, p.name) : null;
-      if (undoPlace) record(tr("Removed {name}", { name: d.name }), () => api.addPlace(undoPlace).then(() => reload()));
       flash(tr("Removed {name}.", { name: d.name }), { undo: !!undoPlace });
-      api.removePlace(d.place).catch((e) => (setError((e as Error).message), reload()));
+      api.removePlace(d.place, p && undoPlace ? { place: undoPlace, default: p.default } : undefined).catch((e) => (setError((e as Error).message), reload()));
     } else if (what === "server" && d.server) {
       servers.remove(d.server);
       flash(tr("Removed {name}.", { name: d.name }));

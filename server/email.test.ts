@@ -285,8 +285,9 @@ test('addresses and mail text', () => {
 });
 
 // Email has no buttons, so a card's text is the whole mail: cardAsk and cardDone list its choices, numbered, with one
-// hint in the person's language. Only a card whose question the agent's mail right before already asked (repeatsAsk)
-// comes without its list: then the adapter puts the numbered choices above the hint, as a mail of its own needs them.
+// hint in the person's language. A card whose question the agent's mail right before already asked (repeatsAsk) leaves
+// the question out but keeps its list; only one whose choices that mail listed comes without it: then the adapter puts
+// the numbered choices above the hint, as a mail of its own needs them.
 test('a card goes out by email with its choices once', async () => {
   const nodemailer = (await import('nodemailer')).default;
   const { DATA_DIR } = await import('./store.ts');
@@ -313,7 +314,7 @@ test('a card goes out by email with its choices once', async () => {
       mails.map((m) => m.text),
       [
         '❓ **Book the big room for Friday?**\n\n1. Yes – 10 to 12, for six people\n2. No (https://example.com/rooms)\n\n_Answer with a number, or write._',
-        '1. Yes\n2. [No](https://example.com/rooms)\n\n_Answer with a number, or write._',
+        '1. Yes – 10 to 12, for six people\n2. No (https://example.com/rooms)\n\n_Answer with a number, or write._',
       ],
     );
   } finally {
@@ -381,6 +382,42 @@ test('a temporary sign-in failure is tried again; a refused password stops the w
   } finally {
     emailUnlink(null);
     imap.close();
+    if (plain === undefined) delete process.env.TASKDESK_EMAIL_PLAIN;
+    else process.env.TASKDESK_EMAIL_PLAIN = plain;
+  }
+});
+
+test('connecting a mailbox: a server that is busy for a moment is not a refused password', async () => {
+  const { setMailbox } = await import('./email.ts');
+  let imapLogin = '';
+  let smtpAuth = '';
+  const listen = async (greeting: string, answer: (line: string) => string) => {
+    const s = net.createServer((socket) => {
+      socket.on('error', () => {});
+      socket.write(greeting);
+      socket.on('data', (d) => d.toString().split('\r\n').filter(Boolean).forEach((line) => socket.write(`${answer(line)}\r\n`)));
+    });
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    return { s, port: (s.address() as net.AddressInfo).port };
+  };
+  const imap = await listen('* OK [CAPABILITY IMAP4rev1] ready\r\n', (l) => `${l.split(' ')[0]} ${l.split(' ')[1] === 'LOGIN' ? imapLogin : 'OK done'}`);
+  const smtp = await listen('220 fake ESMTP\r\n', (l) => (/^EHLO/i.test(l) ? '250-fake\r\n250 AUTH PLAIN' : /^AUTH/i.test(l) ? smtpAuth : '221 bye'));
+  const said = (imapSays: string, smtpSays = '') => {
+    [imapLogin, smtpAuth] = [imapSays, smtpSays];
+    const servers = { imapHost: '127.0.0.1', imapPort: imap.port, smtpHost: '127.0.0.1', smtpPort: smtp.port };
+    return setMailbox(null, { address: 'saved@example.com', password: 'app-password', ...servers }).then(() => 'saved', (e: Error) => e.message);
+  };
+  // The fake mail servers have no TLS.
+  const plain = process.env.TASKDESK_EMAIL_PLAIN;
+  process.env.TASKDESK_EMAIL_PLAIN = '1';
+  try {
+    assert.match(await said('NO [AUTHENTICATIONFAILED] Invalid credentials'), /refused the password \(IMAP\)/);
+    assert.match(await said('NO [UNAVAILABLE] Temporary authentication failure'), /IMAP server cannot sign in right now/);
+    assert.match(await said('OK done', '535 5.7.8 Authentication credentials invalid'), /refused the password \(SMTP\)/);
+    assert.match(await said('OK done', '454 4.7.0 Temporary authentication failure'), /SMTP server cannot sign in right now/);
+  } finally {
+    imap.s.close();
+    smtp.s.close();
     if (plain === undefined) delete process.env.TASKDESK_EMAIL_PLAIN;
     else process.env.TASKDESK_EMAIL_PLAIN = plain;
   }

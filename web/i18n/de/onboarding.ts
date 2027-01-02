@@ -713,8 +713,8 @@ export const DE_ONBOARDING: Record<string, string> = {
   'iPhone: point the Camera at it, it opens the App Store.': 'iPhone: Kamera draufhalten, sie öffnet den App Store.',
   'Open in the App Store': 'Im App Store öffnen',
   'Or try the beta on TestFlight': 'Oder die Beta auf TestFlight testen',
-  'Android: Google Play is coming soon; until then, build it yourself.': 'Android: Google Play kommt bald; bis dahin baust du sie selbst.',
-  'How to build the Android app': 'So baust du die Android-App',
+  'Android: open in Google Play': 'Android: in Google Play öffnen',
+  'Or try the Android beta': 'Oder die Android-Beta ausprobieren',
   "On the app's start screen: one scan connects and pairs.": 'Auf dem Startbildschirm der App: Ein Scan verbindet und koppelt.',
   // Computer use on a server: the person's computer (server/setupitems.ts serverCuaState)
   "Computer use on your computer (Cua Driver)": "Computersteuerung auf deinem Computer (Cua Driver)",
@@ -787,6 +787,7 @@ export const DE_ONBOARDING: Record<string, string> = {
   "your hosting company": "deinem Hosting-Anbieter",
   "The setup text is on your clipboard, and {name} opened in your browser.": "Der Einrichtungstext ist in deiner Zwischenablage, und {name} ist in deinem Browser geöffnet.",
   "The setup text is on your clipboard.": "Der Einrichtungstext ist in deiner Zwischenablage.",
+  "The browser did not let Dreamshift copy. Select the text and copy it yourself, or try again.": "Der Browser hat das Kopieren nicht erlaubt. Wähle den Text aus und kopiere ihn selbst, oder versuche es noch einmal.",
   "That did not work. Copy the invite link again.": "Das hat nicht geklappt. Kopiere den Einladungslink noch einmal.",
   "Copied. Paste it into Claude Code, Codex or another AI agent.": "Kopiert. Füge es in Claude Code, Codex oder einen anderen KI-Agenten ein.",
   "Any of these works. The first one fits you best.": "Alle funktionieren. Der erste passt am besten zu dir.",
@@ -1154,4 +1155,8 @@ export const DE_ONBOARDING: Record<string, string> = {
   "More agents ({n})": "Weitere Agents ({n})",
   "Sign in with {name}": "Mit {name} anmelden",
   "Start {name} and load a model before connecting.": "Starte {name} und lade ein Modell, bevor du verbindest.",
+  "Pick a location in Europe (Germany or Finland): that is where the plan is cheapest.": "Wähle einen Standort in Europa (Deutschland oder Finnland): Dort ist der Tarif am günstigsten.",
+  "Pick a location in Europe (Germany or Finland) if you can: the same plan costs several times more in the US and Singapore.": "Wähle wenn möglich einen Standort in Europa (Deutschland oder Finnland): In den USA und Singapur kostet derselbe Tarif ein Vielfaches.",
+  "The website’s browser console often blocks pasting. Then open your computer’s terminal and sign in with SSH (ssh root@ and the server’s IP address), or let Dreamshift set it up with an API key.": "Die Browser-Konsole der Website blockiert das Einfügen oft. Öffne dann das Terminal deines Computers und melde dich per SSH an (ssh root@ und die IP-Adresse des Servers), oder lass Dreamshift ihn mit einem API-Schlüssel einrichten.",
+  "Pasting does not work in the browser console of some hosting companies (Hetzner’s, for one). Then open your computer’s terminal, sign in with ssh root@ and the server’s IP address, and paste it there. Or go back and let Dreamshift create the server for you.": "Bei manchen Hostern (zum Beispiel Hetzner) geht das Einfügen in der Browser-Konsole nicht. Öffne dann das Terminal deines Computers, melde dich mit ssh root@ und der IP-Adresse des Servers an und füge es dort ein. Oder geh zurück und lass Dreamshift den Server für dich anlegen.",
 };

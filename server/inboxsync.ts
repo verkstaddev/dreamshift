@@ -333,9 +333,11 @@ export async function mirrorInCode(person: string | null, t: Pick<InboxThread, '
   if (!s.connector || !actions.length || !sendsInCode(s)) return;
   markMirrored(person, t.id);
   const ts = t.messages.at(-1)?.id;
+  // Gmail: what the Inbox has read, so a mail that came in after the last sync is not archived or marked read with it.
+  const seen = s.channel === 'email' && s.sync?.cursor ? { cursor: s.sync.cursor, messages: t.messages.map((m) => m.id) } : {};
   for (const action of actions) {
     try {
-      const r = (await kit(person, { mirror: { channel: s.channel, connector: s.connector, account: s.account, ext: t.ext, action, ...(ts ? { ts } : {}) } })) as { ok?: boolean; error?: string };
+      const r = (await kit(person, { mirror: { channel: s.channel, connector: s.connector, account: s.account, ext: t.ext, action, ...(ts ? { ts } : {}), ...seen } })) as { ok?: boolean; error?: string };
       if (r && r.ok === false) {
         console.error(`[inbox] ${action} ${t.id}: ${r.error}`);
         markMirrored(person, t.id, 0); // not done there: the next sync shows the mailbox as it really is

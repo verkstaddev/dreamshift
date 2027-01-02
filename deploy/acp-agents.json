@@ -1,6 +1,6 @@
 {
   "comment": "Pinned ACP agents for scripts/install-acp-agent.sh (server only, Linux). Copied from the public ACP registry (https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json); each version was out for at least 3 days on `checked` (supply chain rule, CLAUDE.md). binary: one archive per Linux target with its sha256 (the registry's, GitHub's asset digest, or our own when the registry has none); `brotli`: a file in the archive that is the brotli-compressed command (npm platform packages like Grok's), unpacked to cmd. npm: exact versions, installed with npm i --prefix --ignore-scripts --before=<checked>; `integrity` is the registry's own for the top package. An entry without a pin for a target is not installable there (install-acp-agent.sh refuses). settings: files the installer writes as JSON into the agent's folder (root-owned like the rest), for an agent whose updater or telemetry only a settings file turns off (Gemini CLI, Kiro); the agent table's env points at them. server/acpagents.test.ts checks this file against the agent table and the run-as wrapper.",
-  "checked": "2026-12-28",
+  "checked": "2026-12-29",
   "agents": {
     "kiro": {
       "version": "3.14.0",
@@ -54,16 +54,16 @@
       "cmd": "dist-package/cursor-agent"
     },
     "goose": {
-      "version": "1.62.0",
-      "published": "2026-12-04",
+      "version": "1.64.0",
+      "published": "2026-12-17",
       "binary": {
         "linux-x86_64": {
-          "archive": "https://github.com/block/goose/releases/download/v1.62.0/goose-x86_64-unknown-linux-gnu.tar.bz2",
-          "sha256": "f161f421c5ccf604b344d750dbeab85fa1b651a2fe6ea6e697f0b7a0762acdb2"
+          "archive": "https://github.com/block/goose/releases/download/v1.64.0/goose-x86_64-unknown-linux-gnu.tar.bz2",
+          "sha256": "60d18abe7a93a38b4986192e317e11346761c4d25a5bd6faf831a1fc3246f4ad"
         },
         "linux-aarch64": {
-          "archive": "https://github.com/block/goose/releases/download/v1.62.0/goose-aarch64-unknown-linux-gnu.tar.bz2",
-          "sha256": "f80b036eab623a0af7f51a56b73b0b3579844317cbec6fd1593b72794789d2f2"
+          "archive": "https://github.com/block/goose/releases/download/v1.64.0/goose-aarch64-unknown-linux-gnu.tar.bz2",
+          "sha256": "0249f932e4018d6989e6ab5333c4fbfc6c886e1e2fffe9f250610008737da0f2"
         }
       },
       "cmd": "goose"
@@ -143,16 +143,16 @@
       "cmd": "node_modules/.bin/qwen"
     },
     "devin": {
-      "version": "3000.18.2",
-      "published": "2026-12-22",
+      "version": "3000.18.13",
+      "published": "2026-12-25",
       "binary": {
         "linux-x86_64": {
-          "archive": "https://static.devin.ai/cli/3000.18.2/devin-3000.18.2-x86_64-unknown-linux.tar.gz",
-          "sha256": "62ce560074330aee1276a6823c1793660f040e91ecd3b289fbf70f8bcc8fe8a4"
+          "archive": "https://static.devin.ai/cli/3000.18.13/devin-3000.18.13-x86_64-unknown-linux.tar.gz",
+          "sha256": "1edcb419fd3b1327624c2458d7d08db653a7619a6b57831076a7fe6c89f3589d"
         },
         "linux-aarch64": {
-          "archive": "https://static.devin.ai/cli/3000.18.2/devin-3000.18.2-aarch64-unknown-linux.tar.gz",
-          "sha256": "e882c8fec54338cbb93cbe1c56e3d6c107c7c620d07f3f983ba7d3dc2990c2eb"
+          "archive": "https://static.devin.ai/cli/3000.18.13/devin-3000.18.13-aarch64-unknown-linux.tar.gz",
+          "sha256": "b21fd1d1fb0f00bdc05adb81cd9e0ef535e96ae35ca8a3f7ade008b7391b400f"
         }
       },
       "cmd": "bin/devin",

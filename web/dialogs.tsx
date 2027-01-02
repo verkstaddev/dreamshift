@@ -13,6 +13,7 @@ import { I } from './icons.tsx';
 import { Badge, Button, Empty, Highlight, InfoTip, Notice, Progress, SearchEmpty, SearchField, Shimmer, Skeleton, Kbd } from './ui.tsx';
 import { api, logoKey, signsIn, type Account, type Fallback, type Model, type ProviderKind, type ProviderStatus, type ProviderStub, type SwitchMode, type Task, type Use, type UsageWindow } from './api.ts';
 import { record } from './undo.ts';
+import { useAfterUndo } from './useAfterUndo.ts';
 import { ModelPicker } from './ModelPicker.tsx';
 import { isAutoPick, modelName, refreshModels, setCachedUse, useModels } from './Models.tsx';
 import { taskPick } from './defaultModel.ts';
@@ -373,6 +374,8 @@ export function AccountSwitch({
       .catch((e) => setError((e as Error).message));
   }, [loadProviders]);
   useEffect(load, [load]);
+  // Z of a new account order (the undo table's step): the list reads again.
+  useAfterUndo('providers', loadProviders);
 
   // "In use": the one account across every agent that new tasks take (inuse.ts, the server's rule), worked out once
   // every status is in; while one is still loading the last answer stays.
@@ -490,8 +493,7 @@ export function AccountSwitch({
     const before = (p.accounts ?? []).map((a) => a.id);
     if (order.join() === before.join()) return;
     setProviders((l) => l.map((x) => (x.id === p.id && x.accounts ? { ...x, accounts: order.map((id) => x.accounts!.find((a) => a.id === id)).filter((a): a is ProviderStatus => !!a), accountIds: order } : x)));
-    record(tr('Changed the order of the {name} accounts', { name: p.name }), () => api.providerAccountOrder(p.id, before).then(loadProviders));
-    api.providerAccountOrder(p.id, order).then(loadProviders, (e) => (setError((e as Error).message), loadProviders()));
+    api.providerAccountOrder(p.id, order, { name: p.name, order: before }).then(loadProviders, (e) => (setError((e as Error).message), loadProviders()));
   };
   const removeAccountOf = (p: ProviderStatus, a: ProviderStatus) => {
     setProviders((l) => l.map((x) => (x.id === p.id && x.accounts ? { ...x, accounts: x.accounts.filter((y) => y.id !== a.id), accountIds: x.accountIds?.filter((id) => id !== a.id) } : x)));

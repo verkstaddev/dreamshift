@@ -709,7 +709,7 @@ enum Demo {
                          "text": (words["explain"] as? String ?? "").replacingOccurrences(of: "{n}", with: "\(i + 1)")])
         case "archive": s.tasks[ti].merge(["status": "archived", "pending": NSNull(), "busy": false, "archivedAt": now]) { _, x in x }
         case "unarchive": s.tasks[ti].merge(["status": "input", "pending": "done", "archivedAt": NSNull()]) { _, x in x }
-        case "restore": // Undo of Archive (Store.undoArchive): the state from before
+        case "restore": // Undo of Archive or of a reminder (Store.restoreBody): the state to put back
             s.tasks[ti].merge(["status": b["status"] ?? "input", "pending": b["pending"] ?? NSNull(), "remindAt": b["remindAt"] ?? NSNull(), "remindThen": b["remindThen"] ?? NSNull(), "archivedAt": NSNull()]) { _, x in x }
             if b["resume"] as? Bool == true { work() }
         case "remind": s.tasks[ti]["remindAt"] = (b["until"] as? Double) ?? now + 86_400_000
@@ -729,6 +729,13 @@ enum Demo {
             s.tasks[ti]["pins"] = pins
         case "model": s.tasks[ti]["provider"] = b["provider"]; s.tasks[ti]["model"] = b["model"]
         case "traits": s.tasks[ti]["traits"] = (b["traits"] as? [String: Any]).flatMap { $0.isEmpty ? nil : $0 } ?? NSNull()
+        case "undo-create":
+            let lines = list.map { NewChatUndo.Line(kind: $0["kind"] as? String ?? "", hidden: $0["hidden"] is String, labelKey: $0["labelKey"] as? String) }
+            if NewChatUndo.wentOn(lines) { throw Failure(code: 409, message: tr("The chat has work in it now. Delete it from its menu.")) }
+            s.tasks.remove(at: ti)
+            s.events[id] = nil
+            s.workUntil[id] = nil
+            return ok
         case "stop":
             s.tasks[ti].merge(["busy": false, "status": "input", "pending": "stopped", "now": NSNull()]) { _, x in x }
             s.workUntil[id] = nil

@@ -360,7 +360,7 @@ data class ChatEvent(
     val sizeKey: String? = null,
     val sizeVars: Map<String, String>? = null,
     /** The event as a typed item (shared/contracts/chatitem.schema.json, gen/ChatItem.kt). The events page sends each
-     *  field once (`item=1`, server/phoneitems.ts): the fields above that the event leaves out are filled from it when
+     *  field once (`item=2`, server/phoneitems.ts): the fields above that the event leaves out are filled from it when
      *  it is decoded (ItemFields), and some screens read it directly (keep, a thought, an exit code, a file change, a
      *  notice's action, a message's origin). An unknown or broken item reads as UnknownItem and never fails the chat. */
     val item: dev.taskdesk.mobile.gen.ChatItem? = null,

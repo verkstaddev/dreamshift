@@ -29,7 +29,7 @@ export function readMail(a: MailInput, opts?: { fetcher?: typeof fetch; dir?: st
 export function mailParts(payload: unknown): { html: string | null; text: string | null; files: (MailFile & { id?: string; data?: string })[]; inline: (MailFile & { id?: string; data?: string; cid: string })[] };
 export function splitAddresses(v: string): string[];
 export type MirrorAction = 'archive' | 'inbox' | 'read' | 'unread';
-export type MirrorInput = { channel: string; connector?: string; account?: string; ext: string; action: MirrorAction; ts?: string };
+export type MirrorInput = { channel: string; connector?: string; account?: string; ext: string; action: MirrorAction; ts?: string; cursor?: string; messages?: string[] };
 export function mirrorAction(a: MirrorInput, opts?: { fetcher?: typeof fetch; dir?: string }): Promise<{ ok: boolean; skipped?: boolean; error?: string }>;
 export type GmailOp = 'star' | 'unstar' | 'trash' | 'untrash' | 'labels' | 'list';
 export type GmailLabel = { id: string; name: string; color?: string };

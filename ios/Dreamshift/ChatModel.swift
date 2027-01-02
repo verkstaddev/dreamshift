@@ -622,6 +622,14 @@ final class ChatModel {
     @ObservationIgnored private var earlier = false
     /// Where the oldest loaded run starts: the `before` of the next older page.
     @ObservationIgnored private var earlierFrom: String?
+    /// Where the loaded run starts (the time of its first event), nil when the whole chat is here: a kept message older
+    /// than it may have a copy further up and waits for the person (`OutboxRules.reachesBack`). An unknown start reaches
+    /// nothing.
+    private var loadedFrom: Double? {
+        guard older > 0 else { return nil }
+        guard let from = earlierFrom else { return .greatestFiniteMagnitude }
+        return events.first { $0.id == from }?.at ?? .greatestFiniteMagnitude
+    }
     @ObservationIgnored private var loadingEarlier = false
     /// The last polled page as the server sent it (the chat's end, its `older` and `from`), and the cards it brought
     /// along before its run (ChatPaging.carried).
@@ -656,11 +664,17 @@ final class ChatModel {
         guard loaded, older > 0, !loadingEarlier, let api = store.api else { return }
         loadingEarlier = true
         let folded = loadedFolded, id = taskId
+        let pageAtStart = lastPage?.events, carriedAtStart = carried
         Task { @MainActor [weak self] in
             let got = try? await api.events(id, etag: nil, folded: folded, limit: nil)
             guard let self else { return }
             self.loadingEarlier = false
-            guard let got, let all = got.events, self.loadedFolded == folded else { return }
+            guard let got, var all = got.events, self.loadedFolded == folded else { return }
+            // A poll may already have shown a newer reply. Keep that end page, or leave it alone if there is a gap.
+            if let page = self.lastPage, page.events != pageAtStart {
+                guard let joined = ChatPaging.join(shown: all, page: page.events, from: page.from, carried: carriedAtStart) else { return }
+                all = joined
+            }
             self.showEarlier(all, older: 0, from: nil)
         }
     }
@@ -783,7 +797,7 @@ final class ChatModel {
                 settleOutbox()
                 VoiceOutbox.shared.settle(taskId: taskId, events: events)
                 MessageOutbox.shared.settle(taskId: taskId, events: events)
-                MessageOutbox.shared.loaded(taskId: taskId, started: started)
+                MessageOutbox.shared.loaded(taskId: taskId, started: started, from: loadedFrom)
                 if held != nil {
                     // The chat waiting to show (`hold`) is the server's chat now too: it counts as loaded now (the text
                     // on its way gives its place to it when it shows).
@@ -875,7 +889,7 @@ final class ChatModel {
                 VoiceOutbox.shared.settle(taskId: taskId, events: fresh)
             }
             // What waits in the outbox may go out again now (once the connection came back).
-            MessageOutbox.shared.loaded(taskId: taskId, started: started)
+            MessageOutbox.shared.loaded(taskId: taskId, started: started, from: loadedFrom)
             // A server switch or Disconnect (ChatCache.clear) ran meanwhile: the old server's chat is not cached again.
             // Only the chat's end goes into the cache, never the older pages loaded in front of it.
             if ChatCache.current(cacheRound) { ChatCache.set(taskId, page, updatedAt: store.task(taskId)?.updatedAt, changed: !work.cacheSame) }

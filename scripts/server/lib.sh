@@ -327,7 +327,7 @@ ufw_shadow_rules() {
   re="^-A INPUT -j (${targets})( --reject-with [a-z0-9-]+)?$"
   have iptables || return 1
   rules="$(iptables -S INPUT 2>/dev/null)" || return 1
-  printf '%s\n' "$rules" | grep -qxF -- '-A INPUT -j ufw-before-input' || return 1
+  grep -qxF -- '-A INPUT -j ufw-before-input' <<<"$rules" || return 1
   while IFS= read -r line; do
     [ "$line" = '-A INPUT -j ufw-before-input' ] && break
     if [[ $line =~ $re ]]; then

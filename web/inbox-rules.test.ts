@@ -106,6 +106,12 @@ test("foldThread: the newest and the unanswered messages open, older ones one li
   assert.equal(foldThread(long, true).every((x) => x.kind === "open"), true, "chats show every message");
 });
 
+test("foldThread: a mail that came in before my reply went out stays open", () => {
+  const m = (at: number, fromMe = false, upTo?: number): ShownMessage => ({ id: `m${at}`, from: fromMe ? "Me" : "Ann", fromMe, at, text: "", depth: 0, upTo });
+  const open = foldThread([m(1), m(2), m(3), m(4), m(5, true, 3)], false).flatMap((x) => (x.kind === "open" ? [x.m.id] : []));
+  assert.deepEqual(open, ["m4", "m5"]);
+});
+
 test("focusDm: a Slack DM opens on the newest message from the other side, the rest folded above it", () => {
   const m = (id: string, fromMe = false): ShownMessage => ({ id, from: fromMe ? "Me" : "Ann", fromMe, at: Number(id.slice(1)), text: id, depth: 0 });
   const kinds = (xs: ReturnType<typeof focusDm>) => xs.map((x) => (x.kind === "more" ? `more:${x.ids.join(",")}` : `${x.kind}:${x.m.id}`));

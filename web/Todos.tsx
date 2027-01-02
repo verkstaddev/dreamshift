@@ -173,7 +173,7 @@ export const YourTodos = memo(function YourTodos({ tasks, all, onOpen, onTick, o
   const flip = (r: Row, done: boolean) => {
     setFlipped((m) => new Map(m).set(r.key, done));
     const own = r.own;
-    const call = undoable(tr(done ? "Ticked “{text}”" : "Unticked “{text}”", { text: own.text.slice(0, 40) }), () => api.editTodo(own.id, { done }), () => api.editTodo(own.id, { done: !done }).then(reload));
+    const call = undoable(tr(done ? "Ticked “{text}”" : "Unticked “{text}”", { text: own.text.slice(0, 40) }), () => api.editTodo(own.id, { done }), () => api.editIssue(own.id, { status: own.status }).then(reload));
     Promise.resolve(call)
       .then(() => load())
       .catch((e: Error) => {
@@ -511,11 +511,11 @@ function TodoEditor({ row, groups, defaultGroup, onGroups, onOpenTask, agentTask
       {fromCard && <p className="dialog-lede">{tr("From a chat’s done card. Ticking it here ticks it there too.")}</p>}
       <div className="todo-field">
         <Label htmlFor="todo-text">{tr("To-do")}</Label>
-        <Input id="todo-text" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("What needs doing")} onKeyDown={(e) => e.key === "Enter" && void save()} />
+        <Input id="todo-text" autoFocus value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={tr("What needs doing")} onKeyDown={(e) => e.key === "Enter" && void save()} />
       </div>
       <div className="todo-field">
         <Label htmlFor="todo-notes">{tr("Notes")}</Label>
-        <Textarea id="todo-notes" value={notes} rows={2} onChange={(e) => setNotes(e.target.value)} placeholder={tr("Optional: context, links, numbers")} />
+        <Textarea id="todo-notes" value={notes} maxLength={20000} rows={2} onChange={(e) => setNotes(e.target.value)} placeholder={tr("Optional: context, links, numbers")} />
       </div>
       <div className="todo-field">
         <span>{tr("Group")}</span>

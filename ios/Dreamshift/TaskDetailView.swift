@@ -2468,7 +2468,7 @@ struct TaskChat: View {
     /// The clock in the top bar: Later (remind) with its times, or Unremind.
     @ViewBuilder private func laterButton(_ t: TaskItem) -> some View {
         if t.isReminded {
-            Button { Task { await store.run(taskId, "unremind") } } label: { Label(tr("Unremind"), systemImage: "bell.slash") }
+            Button { Task { await store.unremind(t) } } label: { Label(tr("Unremind"), systemImage: "bell.slash") }
         } else {
             Menu {
                 // A tap here may show H's hint (PhoneKeys.swift).
@@ -2626,18 +2626,19 @@ struct TaskChat: View {
     }
 
     /// Remind me (a card or the ⋯ menu): hide the task until then. It goes to Reminders, so the chat closes and the
-    /// list says when it comes back (with Undo). nil removes the reminder.
-    private func setReminder(_ until: Double?) {
+    /// list says when it comes back (with Undo).
+    private func setReminder(_ until: Double) {
         let id = taskId
         let st = store
-        guard let until else { Haptics.selection(); Task { await st.run(id, "unremind") }; return }
+        let before = task
+        let note = tr("Reminder set · back {when}", ["when": RemindTime.text(until)])
         Haptics.decide()
         Task { await st.run(id, "remind", body: ["until": until]) }
         if next != nil {
-            decided(tr("Reminder set · back {when}", ["when": RemindTime.text(until)])) { Task { await st.run(id, "unremind") } }
+            decided(note, undo: st.reminderUndo(note, before: before))
             return
         }
-        st.show(tr("Reminder set · back {when}", ["when": RemindTime.text(until)]), undoTask: id)
+        st.showReminder(note, before: before)
         close()
     }
 
@@ -2645,20 +2646,22 @@ struct TaskChat: View {
     private func remindFrom(_ from: [String: Any], at: String?, atMs: Double? = nil) {
         let id = taskId
         let st = store
+        let before = task
         var body = from
         let until = RemindTime.when(at, atMs: atMs)
         body["until"] = until ?? 0
+        let note = until.map { tr("Reminder set · back {when}", ["when": RemindTime.text($0)]) } ?? tr("Reminder set")
         Haptics.decide()
         if next != nil {
             Task { await st.run(id, "remind", body: body, patch: until.map { TaskPatch.remind($0, archived: false) } ?? TaskPatch()) }
-            decided(until.map { tr("Reminder set · back {when}", ["when": RemindTime.text($0)]) } ?? tr("Reminder set")) { Task { await st.run(id, "unremind") } }
+            decided(note, undo: st.reminderUndo(note, before: before))
             return
         }
-        st.show(until.map { tr("Reminder set · back {when}", ["when": RemindTime.text($0)]) } ?? tr("Reminder set"), undoTask: id)
+        st.showReminder(note, before: before)
         Task {
             await st.run(id, "remind", body: body, patch: until.map { TaskPatch.remind($0, archived: false) } ?? TaskPatch())
             // A time only the Mac reads ("mon 9:00"): the note gets it once the Mac has set the reminder.
-            if until == nil, let r = st.task(id)?.remindAt, st.flash?.reopen == id { st.show(tr("Reminder set · back {when}", ["when": RemindTime.text(r)]), undoTask: id) }
+            if until == nil, let r = st.task(id)?.remindAt, st.flash?.reopen == id { st.showReminder(tr("Reminder set · back {when}", ["when": RemindTime.text(r)]), before: before) }
         }
         close()
     }
@@ -2769,7 +2772,7 @@ struct TaskChat: View {
             if t.status == "archived" { Task { await store.run(taskId, "unarchive") } } else { archive() }
         case "task.remind":
             guard own, let t = task, t.status != "archived" else { return }
-            if t.isReminded { Task { await store.run(taskId, "unremind") } } else { laterByKey = true }
+            if t.isReminded { Task { await store.unremind(t) } } else { laterByKey = true }
         default: break
         }
     }
@@ -2991,6 +2994,8 @@ struct TaskChat: View {
                 // In the task's send order: it waits for a voice message sent before it (SendOrder in VoiceOutbox.swift).
                 try await SendOrder.run(id) { try await st.mutate(id, .reply(mode)) { try await api.reply(id, text: reply, mode: mode, askId: askId, note: note, key: kept.key) } }
                 MessageOutbox.shared.remove(kept.id)
+                // A later message of mine went through: older "Not sent" ones of this task wait for Retry (#7396).
+                Outboxes.wentThrough(taskId: id, pressed: kept.at)
                 if let i = outbox.firstIndex(where: { $0.id == local.id }) { outbox[i].accepted = true }
                 await load()
                 await st.refresh()

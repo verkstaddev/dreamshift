@@ -47,7 +47,7 @@ import type { Router } from './router.ts';
 import { json, readBody, readOptionalBody, route } from './router.ts';
 import { setTaskModel } from './tasks.ts';
 import { composeInCode, composeTooLong, recipientsTooLong, fetchInCode, gmailInCode, gmailLabels, searchInCode, type GmailOp, archiveSession, mirrorActions, mirrorInCode, type MirrorState, readableConnectors, readMailInCode, readSlackInCode, sendInCode, slackMembersInCode, slackReactInCode, sendInput, type SendHow, sendsInCode, unarchiveSession, startInboxSync, syncPerson, syncSoon } from '../inboxsync.ts';
-import { briefThread as brief, threadOfTask, addSource, autoOf, rulesOf, setRules, findThread, linkThreadTask, markResearching, markSent, markStudying, readInbox, recordSent, restoreHeldDraft, setAuto, removeSource, removeThread, requestSend, setStyle, updateSource, updateThread, upsertThread, snoozeSession, wakeSnoozed, type InboxSource, type InboxThread } from '../inbox.ts';
+import { answersUpTo, briefThread as brief, threadOfTask, addSource, autoOf, rulesOf, setRules, findThread, linkThreadTask, markResearching, markSent, markStudying, readInbox, recordSent, restoreHeldDraft, setAuto, removeSource, removeThread, requestSend, setStyle, updateSource, updateThread, upsertThread, snoozeSession, wakeSnoozed, type InboxSource, type InboxThread } from '../inbox.ts';
 import { channelName, slackReplyTarget, styleStudyPrompt } from '../../web/inbox-rules.ts';
 import { gmailQuery, parseSearch, searchThreads, slackQuery } from '../../web/inboxsearch.ts';
 import { contactsOf } from '../../web/mailcompose.ts';
@@ -281,10 +281,13 @@ export function sendTooLong(body: Record<string, unknown>): string | null {
   if (len(body.text) > SEND_MAX.text) return `The text is too long for one message (at most ${SEND_MAX.text.toLocaleString('en-US')} characters).`;
   return null;
 }
-export async function sendNow(person: string | null, id: string, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
+// `writtenUpTo`: what a send that waited answers, noted when it was written; without it, what is there now.
+export async function sendNow(person: string | null, id: string, body: Record<string, unknown>, writtenUpTo?: number): Promise<{ status: number; body: Record<string, unknown> }> {
   const long = sendTooLong(body);
   if (long) return { status: 400, body: { error: long } };
-  const was = stateOf(findThread(person, id));
+  const before = findThread(person, id);
+  const was = stateOf(before);
+  const upTo = writtenUpTo ?? (before && answersUpTo(before));
   // The person's own compose: Reply (sender only), Reply all, Forward, and recipients they typed (mail only).
   const how: SendHow = { mode: body.mode as SendHow['mode'], msg: body.msg as string, to: body.to as string, cc: body.cc as string, files: body.files, broadcast: body.broadcast };
   if (how.mode === 'forward') {
@@ -296,13 +299,13 @@ export async function sendNow(person: string | null, id: string, body: Record<st
     const text = typeof body.text === 'string' ? body.text : '';
     const r = await sendInCode(person, sendInput(cur, src, text, how));
     if (!r.ok) return { status: 400, body: { error: r.error ?? 'Could not forward' } };
-    const sent = recordSent(person, id, { messageId: r.messageId, url: r.url, text: `Fwd → ${how.to}${r.files ? ` (${r.files === 1 ? '1 attachment' : `${r.files} attachments`})` : ''}${text.trim() ? `\n\n${text}` : ''}`, to: how.to });
+    const sent = recordSent(person, id, { messageId: r.messageId, url: r.url, text: `Fwd → ${how.to}${r.files ? ` (${r.files === 1 ? '1 attachment' : `${r.files} attachments`})` : ''}${text.trim() ? `\n\n${text}` : ''}`, to: how.to, upTo });
     // Attachments too big to go along: the app names them.
     return { status: 200, body: (r.skipped?.length ? { ...sent, skipped: r.skipped } : sent) as unknown as Record<string, unknown> };
   }
   // As createSend refuses it, for a send that already waited: never back to the sender the person took out of To.
   if (typeof how.to === 'string' && !how.to.trim()) return { status: 400, body: { error: 'Name who it goes to.' } };
-  const { thread, source } = requestSend(person, id, body.text);
+  const { thread, source } = requestSend(person, id, body.text, upTo);
   if (sendsInCode(source)) {
     // Gmail and Slack: Dreamshift sends the exact text itself (Slack always as a thread reply), then records it.
     const text = thread.draft!.text;
@@ -345,7 +348,7 @@ export async function sendHeld(person: string | null, item: OutItem): Promise<Ou
   };
   let r: Awaited<ReturnType<typeof sendNow>>;
   try {
-    r = await sendNow(person, t.id, { ...item.body });
+    r = await sendNow(person, t.id, { ...item.body }, item.upTo);
   } catch (e) {
     // Refused before anything left (e.g. a Send of the same conversation runs right now).
     putBack();

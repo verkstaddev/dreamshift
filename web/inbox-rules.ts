@@ -32,6 +32,9 @@ export type InboxMessage = {
   reply?: string;
   url?: string;
   files?: string[];
+  /** The person's own, sent from here: the time of the newest message from someone else when it was written. It answers
+   *  nothing that came in later (`isAnswered` in server/inbox.ts). */
+  upTo?: number;
 };
 
 /** Each edit is a fresh object, including when someone types the same text again. */
@@ -47,6 +50,8 @@ export type InboxDraft = {
   state: "ready" | "sending" | "failed";
   /** When Send started (a send left "sending" over 5 minutes counts as failed). */
   sendingAt?: number;
+  /** Set at Send: what the reply answers (`InboxMessage.upTo`). */
+  upTo?: number;
   /** What the agent used or why (one line), shown under the draft. */
   note?: string;
   to?: string;
@@ -68,7 +73,7 @@ export type InboxThread = {
   state: ThreadState;
   draft?: InboxDraft;
   /** A held non-code send kept apart from a newer ready draft until the agent reports it sent or failed. */
-  pendingSend?: { text: string; at: number };
+  pendingSend?: { text: string; at: number; upTo?: number };
   unread?: boolean;
   snoozeUntil?: number;
   /** When Dreamshift last changed it in the real mailbox (server/inbox.ts markMirrored). */
@@ -316,8 +321,9 @@ export function threadOrder(messages: InboxMessage[]): ShownMessage[] {
 export type FoldItem = { kind: "open"; m: ShownMessage } | { kind: "line"; m: ShownMessage } | { kind: "more"; ids: string[] };
 export function foldThread(shown: ShownMessage[], chat: boolean, opened: ReadonlySet<string> = new Set(), all = false): FoldItem[] {
   if (chat || shown.length <= 2) return shown.map((m) => ({ kind: "open", m }));
-  const lastMine = shown.reduce((i, m, k) => (m.fromMe ? k : i), -1);
-  const open = (m: ShownMessage, k: number) => k === shown.length - 1 || (k > lastMine && !m.fromMe) || opened.has(m.id);
+  // As `answers` in server/inbox.ts: a reply sent from here answers only what was there when it was written.
+  const answered = (o: ShownMessage, k: number) => shown.some((m, i) => m.fromMe && (m.upTo === undefined ? i > k : m.upTo >= o.at));
+  const open = (m: ShownMessage, k: number) => k === shown.length - 1 || (!m.fromMe && !answered(m, k)) || opened.has(m.id);
   const out: FoldItem[] = [];
   let run: ShownMessage[] = [];
   const flush = () => {

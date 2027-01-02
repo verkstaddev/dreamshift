@@ -4,14 +4,14 @@ import XCTest
 /// The open chat loads its end only (`ChatModel.page`); a Bot's whole chat was 20 MB at every change (server eventsPage).
 final class ChatPageTests: XCTestCase {
     func testPathAsksForAPageOfTheFoldedChat() {
-        // `item=1`: the server sends each field once, as the item (ItemFields.swift, server/phoneitems.ts).
-        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: 300), "/api/tasks/t1/events?folded=1&limit=300&item=1")
-        XCTAssertEqual(API.eventsPath("t1", folded: false, limit: 60), "/api/tasks/t1/events?limit=60&item=1")
-        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: nil), "/api/tasks/t1/events?folded=1&item=1")
-        XCTAssertEqual(API.eventsPath("t1", folded: false, limit: nil), "/api/tasks/t1/events?item=1")
+        // `item=2`: the server sends each field once, as the item (ItemFields.swift, server/phoneitems.ts).
+        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: 300), "/api/tasks/t1/events?folded=1&limit=300&item=2")
+        XCTAssertEqual(API.eventsPath("t1", folded: false, limit: 60), "/api/tasks/t1/events?limit=60&item=2")
+        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: nil), "/api/tasks/t1/events?folded=1&item=2")
+        XCTAssertEqual(API.eventsPath("t1", folded: false, limit: nil), "/api/tasks/t1/events?item=2")
         // The page before an event (ChatModel.loadEarlier); without a limit there is no page to ask before.
-        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: 300, before: "a&b"), "/api/tasks/t1/events?folded=1&limit=300&before=a%26b&item=1")
-        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: nil, before: "a"), "/api/tasks/t1/events?folded=1&item=1")
+        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: 300, before: "a&b"), "/api/tasks/t1/events?folded=1&limit=300&before=a%26b&item=2")
+        XCTAssertEqual(API.eventsPath("t1", folded: true, limit: nil, before: "a"), "/api/tasks/t1/events?folded=1&item=2")
     }
 
     /// Every request of web/chatwire.cases.json, the paths server/mobilewire.test.ts holds to their byte budgets (the

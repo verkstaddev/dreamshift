@@ -59,7 +59,7 @@ import { computerPlatform, macGuardShown, macHasCap, macStatus, resolveMac } fro
 import { approveMacGrant, denyMacGrant, endMacGrant, macGrantsOf, pairBegin, pairMac, unpairMac, unpairQueued } from './macguard.ts';
 import { withItems, type WithItemsOptions } from '../shared/items/chatitem.ts';
 import type { ChatItem } from '../shared/contracts/chatitem.gen.ts';
-import { ITEM_PARAM, ITEM_SHAPE, itemOnlyEvents } from './phoneitems.ts';
+import { itemOnlyEvents, itemShapeOf } from './phoneitems.ts';
 import { clipDots } from '../shared/text/clip.ts';
 import { answerEvents } from './eventsroute.ts';
 
@@ -385,7 +385,7 @@ const RESULT_MAX = 1500;
 
 const TASK_ACTIONS = new Set(['reply', 'react', 'send-now', 'cancel-queued', 'explain', 'next', 'todo', 'archive', 'unarchive', 'restore', 'stop', 'resume', 'start-now', 'compact', 'clear', 'remind', 'unremind', 'place', 'card-command', 'stack-pick', 'stack-undo', 'stack-flush', 'stack-close', 'stack-ask',
   // One chat only. routes/tasks.ts checks its normal write right per action and handover.ts checks the owner.
-  'delete', 'rewind-preview', 'rewind', 'fork', 'side', 'context', 'slash', 'handover',
+  'delete', 'undo-create', 'rewind-preview', 'rewind', 'fork', 'side', 'context', 'slash', 'handover',
   // A Bot from the phone (docs/bots.md): its settings and End Bot, work list and routines.
   // The task route checks 'reply' for work, 'schedule' for the routines, just as on the web.
   'bot', 'rename', 'pause-job', 'resume-job', 'run-job', 'work', 'schedule-title', 'unschedule',
@@ -996,14 +996,15 @@ export function mobileHandler(api: ApiHandler, media: Handler, localCtx = mobile
           // only what changed (the poll; an older server ignores it and answers the page). A Bot's chat of 37k events
           // was 20 MB for the phone to download and decode at every change, its page ~0.2 MB gzipped at every change.
           // gzipped with an ETag of the chat's version: an unchanged chat answers 304 before anything is built.
-          // `&item=1`: the app reads the item, so each event goes once, as its item plus what the item does not carry
-          // (phoneitems.ts); an app without it gets the older shape (the event's fields with the item next to them).
-          // Every build since iPhone 2579 / Android 574 sends it; the older shape goes with issue #8671.
+          // `&item=2`: the app reads the item, so each event goes once, as its item plus what the item does not carry
+          // (phoneitems.ts); `&item=1` (builds from iPhone 2579 / Android 574 until they sent 2) the same but a few small
+          // values twice (phoneitems.ts SHAPE_1_KEEPS); an app without it gets the older shape (the event's fields with
+          // the item next to them), which goes with issue #8671.
           // COMPAT-UNTIL 2027-07-05: phone builds before item=1 (iPhone below 2579, Android below 574)
-          const item = url.searchParams.get(ITEM_PARAM) === ITEM_SHAPE;
+          const item = itemShapeOf(url.searchParams);
           if (!item) return void answerEvents(req, res, task, url.searchParams, { shape: slimEvents, tag: 'mev' });
           const shape = (l: ChatEvent[], o: WithItemsOptions) => slimEvents(l, o, true);
-          return void answerEvents(req, res, task, url.searchParams, { shape, tag: `mev${ITEM_SHAPE}`, out: itemOnlyEvents });
+          return void answerEvents(req, res, task, url.searchParams, { shape, tag: `mev${item}`, out: itemOnlyEvents(item) });
         }
         // The push stream (mobilestream.ts): Server-Sent Events that say when the list or a chat changed, so the app
         // loads them then instead of polling; only about tasks this person may read.

@@ -11,13 +11,14 @@ import dev.taskdesk.mobile.gen.NoticeItem
 import dev.taskdesk.mobile.gen.Part
 import dev.taskdesk.mobile.gen.RequestItem
 import dev.taskdesk.mobile.gen.StepArg
+import dev.taskdesk.mobile.gen.Tone
 import dev.taskdesk.mobile.gen.UserMessageItem
 import dev.taskdesk.mobile.gen.base
 import dev.taskdesk.mobile.gen.stepOutput
 
 /**
  * The chat rows come from the item (shared/contracts/chatitem.schema.json): the app asks for the events page with
- * `item=1` (ChatPage.path), and the server sends each event once, as its item plus what the item does not carry
+ * `item=2` (ChatPage.path), and the server sends each event once, as its item plus what the item does not carry
  * (server/phoneitems.ts). The screens read the event's fields, so every event is filled from its item when it is
  * decoded: each field the event leaves out is taken from the item. An older server sends the event's own fields (and
  * maybe no item), which then stay as they are. The same rule as the iPhone's ItemFields.swift; both run every case of
@@ -25,11 +26,20 @@ import dev.taskdesk.mobile.gen.stepOutput
  * are generated with the items (scripts/gen-contracts.ts, gen/ChatItem.kt).
  */
 object ItemFields {
-    /** The query flag of an app that reads the item. */
-    const val SHAPE = "item=1"
+    /** The query flag of an app that reads the item (server/phoneitems.ts): `item=2`, every field once; builds before it
+     *  sent `item=1`, which keeps a few small values on the event too. A server from before `item=2` answers the older
+     *  shape, which the app reads as well. */
+    const val SHAPE = "item=2"
 
     private fun some(s: String?): String? = s?.takeIf { it.isNotEmpty() }
     private fun notePart(p: Part): NotePart = NotePart(p.key, p.vars, p.subs?.mapValues { notePart(it.value) })
+    private fun toneName(t: Tone): String? = when (t) {
+        Tone.INFO -> "info"
+        Tone.RETRY -> "retry"
+        Tone.WARN -> "warn"
+        Tone.DANGER -> "danger"
+        Tone.UNKNOWN -> null
+    }
     private fun argRow(a: StepArg): ArgRow = ArgRow(a.k, a.v, a.d?.toInt(), a.label?.let { l -> RowLabel(l.key, l.vars, l.sub?.let { LabelPart(it.key, it.vars) }) })
 
     /**
@@ -41,8 +51,10 @@ object ItemFields {
         val item = e.item ?: return e
         return when {
             e.kind == "user" && item is UserMessageItem -> e.copy(text = e.text ?: some(item.text))
+            // An agent text's `phase` and a compaction's `before`/`after`/`trigger` stay in the item (this app reads
+            // the compaction's sizes from `sizeKey`/`sizeVars`).
             e.kind == "assistant" && item is AssistantMessageItem -> e.copy(text = e.text ?: some(item.text))
-            e.kind == "status" && item is NoticeItem -> e.copy(text = e.text ?: some(item.text))
+            e.kind == "status" && item is NoticeItem -> e.copy(text = e.text ?: some(item.text), icon = e.icon ?: some(item.icon), tone = e.tone ?: toneName(item.tone))
             e.kind == "orchestrator" && item is NoticeItem -> e.copy(text = e.text ?: some(item.text), reason = e.reason ?: some(item.detail))
             e.kind == "error" && item is ErrorItem -> e.copy(text = e.text ?: some(item.text))
             e.kind == "activity" && item is ActivityItem -> e.copy(

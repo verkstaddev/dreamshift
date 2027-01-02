@@ -519,6 +519,13 @@ function formatCellText(value: string, code: string | undefined): string {
   return section === undefined || /^general$/i.test(section.trim()) ? value : sectionText(tokens(section), value) ?? value;
 }
 
+/** Whether the format has a section of its own for zero, the third (Accounting's "-"): Excel shows that also on a sheet
+ *  that hides its zeros. */
+function hasZeroSection(code = ''): boolean {
+  const sec = splitFormatSections(code);
+  return sec.length - (textFormatSection(sec) === undefined ? 0 : 1) > 2;
+}
+
 /** The section of a number format a number shows in (`sec` without the text section), or null when none fits (General).
  *  Without conditions it goes by how many sections there are, an empty one too: it shows nothing, so `0;-0;;@`
  *  (Microsoft's way to hide zero values) hides a zero and `0;` a negative number. With conditions Excel tests them in
@@ -539,6 +546,23 @@ function pickSection(sec: string[], v: number): { section: string; negative: str
   const onlyNegative = matched && !numberFormatCondition(section, 0) && !numberFormatCondition(section, -v);
   const bare = untagged(tokens(section));
   return { section, negative: onlyNegative || /[(-]/.test(bare) ? bare : undefined, matched };
+}
+
+/** The languages a date format can name for its months and weekdays (`[$-421]mmmm` is Desember), by the language part of
+ *  a Windows language id: its low ten bits (country, calendar and digits stand above them). Others show English names. */
+const DATE_LANGS: Record<number, string> = {
+  0x02: 'bg', 0x05: 'cs', 0x06: 'da', 0x07: 'de', 0x08: 'el', 0x0a: 'es', 0x0b: 'fi', 0x0c: 'fr', 0x0e: 'hu', 0x10: 'it', 0x13: 'nl', 0x14: 'nb',
+  0x15: 'pl', 0x16: 'pt', 0x18: 'ro', 0x19: 'ru', 0x1b: 'sk', 0x1d: 'sv', 0x1e: 'th', 0x1f: 'tr', 0x21: 'id', 0x22: 'uk', 0x24: 'sl', 0x3e: 'ms',
+};
+
+/** The language of a date section's tag, as a Windows id (`[$-421]`) or a name (`[$-id-ID]`); English without a known one. */
+function dateLang(toks: FormatToken[]): string {
+  for (const t of toks) {
+    const [, id, name] = (t.kind === 'tag' && /^\[\$-(?:([0-9a-f]+)|([a-z]{2})-[a-z-]+)\]$/i.exec(t.raw)) || [];
+    const lang = id ? DATE_LANGS[parseInt(id, 16) & 0x3ff] : Object.values(DATE_LANGS).find((l) => l === name?.toLowerCase());
+    if (lang) return lang;
+  }
+  return 'en-US';
 }
 
 /** A cell's number as Excel would show it with that format (the common cases: dates, times, decimals, thousands,
@@ -591,10 +615,16 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
     const time = hours + minutes + seconds + fraction + period;
     // A month or day by name, or a date without all its parts ("Jan-27", a calendar's "10"), shows as the format writes
     // it: the whole date would name a day the sheet does not. All in numbers it stays year-month-day, the same everywhere.
-    const dateOnly = bare.replace(/AM\/PM/gi, '').replace(/(h[^a-z]*)m+/gi, '$1').replace(/m+(?=[^a-z]*s)/gi, '');
+    const dateOnly = bare.replace(/AM\/PM/gi, '').replace(/(h[^a-z]*)m{1,2}(?!m)/gi, '$1').replace(/m{1,2}(?!m)(?=[^a-z]*s)/gi, '');
     const whole = /y/i.test(dateOnly) && /m/i.test(dateOnly) && /d/i.test(dateOnly);
     if (/[ymd]/i.test(dateOnly) && (!whole || /mmm|ddd/i.test(dateOnly)) && !/[a-z]/i.test(dateOnly.replace(/[dhmsy]/gi, ''))) {
-      const named = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('en-US', { ...o, timeZone: 'UTC' });
+      const lang = dateLang(toks);
+      // Beside its day a full month name can have another form (Polish "30 grudnia", but "grudzień 2026").
+      const besideDay = /(?:^|[^d])d{1,2}(?!d)/i.test(dateOnly);
+      const named = (part: 'month' | 'weekday', style: 'long' | 'short' | 'narrow') =>
+        new Intl.DateTimeFormat(lang, { [part]: style, ...(part === 'month' && style === 'long' && besideDay ? { day: 'numeric' } : {}), calendar: 'gregory', timeZone: 'UTC' })
+          .formatToParts(d)
+          .find((x) => x.type === part)!.value;
       let last = '';
       return pick.replace(/"([^"]*)"|\\(.)|\[[^\][]*\]|[_*].|AM\/PM|y+|m+|d+|h+|s+(?:\.0+)?/gi, (part: string, quoted: string | undefined, escaped: string | undefined, at: number) => {
         if (quoted !== undefined || escaped !== undefined) return quoted ?? escaped!;
@@ -606,10 +636,11 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
         if (last === 'y') return String(d.getUTCFullYear()).slice(n > 2 ? 0 : -2);
         if (last === 'h') return pad(amPm ? hour % 12 || 12 : hour, n);
         if (last === 's') return pad(d.getUTCSeconds(), 2) + fraction;
-        if (last === 'd') return n > 2 ? named({ weekday: n > 3 ? 'long' : 'short' }) : pad(d.getUTCDate(), n);
-        // After the hour or before the seconds, `m` is the minutes.
-        if (before === 'h' || /^[^a-z]*s/i.test(pick.slice(at + n))) return pad(d.getUTCMinutes(), n);
-        return n > 2 ? named({ month: n === 3 ? 'short' : n === 5 ? 'narrow' : 'long' }) : pad(d.getUTCMonth() + 1, n);
+        if (last === 'd') return n > 2 ? named('weekday', n > 3 ? 'long' : 'short') : pad(d.getUTCDate(), n);
+        // After the hour or before the seconds, `m` or `mm` is the minutes (skipping quoted, escaped and bracketed tokens).
+        const rest = pick.slice(at + n).replace(/"[^"]*"|\\.|\[[^\][]*\]|[_*]./g, '');
+        if (n <= 2 && (before === 'h' || /^[^a-z]*s/i.test(rest))) return pad(d.getUTCMinutes(), n);
+        return n > 2 ? named('month', n === 3 ? 'short' : n === 5 ? 'narrow' : 'long') : pad(d.getUTCMonth() + 1, n);
       }).trim();
     }
     return hasDate && hasTime ? `${date} ${time}` : hasTime ? time : date;
@@ -666,7 +697,11 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
       const [i, f] = s.split('.');
       s = i!.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? `.${f}` : '');
     }
+    // Without a 0 before the point a zero there is left out ("#,###": 0 shows nothing; "#.00": 0.5 is .50), but not in a
+    // fraction ("# ?/?").
+    if (!minInt && /[#?]/.test(bare) && !bare.includes('/')) s = s.replace(/^0(?=\.|$)/, '');
   }
+  const blank = s === '';
   const cur = toks.find((t) => t.kind === 'tag' && t.text)?.text ?? /[€$£¥₹]/.exec(untagged(toks))?.[0];
   // Text around the number stays: `0.0,"K"` is 1.2K, `0 "items"` 3 items, `"USD "#,##0` USD 1,234.
   if (pct) s += '%';
@@ -676,7 +711,7 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
   s = before + s + after;
   if (v >= 0) return s;
   if (negative) return /\(/.test(negative) ? `(${s})` : /-/.test(negative) ? `-${s}` : s;
-  return matched && roundsToZero ? s : `-${s}`;
+  return blank || (matched && roundsToZero) ? s : `-${s}`;
 }
 
 type XfStyle = { fmt?: string; css: string; date?: boolean; align?: string; wrap?: boolean };
@@ -831,26 +866,36 @@ type FormulaRef = { col?: number; colFixed?: boolean; row?: number; rowFixed?: b
  *  functions (`LOG10(`) and names are plain text, also where they look like a cell. */
 function formulaParts(formula: string): (string | FormulaRef)[] {
   const parts: (string | FormulaRef)[] = [];
-  const refOf = (r: string): FormulaRef => {
+  const refOf = (r: string): FormulaRef | null => {
     const m = /^(\$?)([A-Z]*)(\$?)(\d*)$/.exec(r)!;
+    const col = m[2] ? colIndex(m[2]) : undefined;
+    const row = m[4] ? Number(m[4]) - 1 : undefined;
+    if ((col !== undefined && col >= LAST_COL) || (row !== undefined && (row < 0 || row >= LAST_ROW))) return null;
     // In `$1` the only dollar sign is the row's.
-    return { ...(m[2] ? { col: colIndex(m[2]), colFixed: !!m[1] } : {}), ...(m[4] ? { row: Number(m[4]) - 1, rowFixed: !!(m[2] ? m[3] : m[1]) } : {}) };
+    return { ...(col !== undefined ? { col, colFixed: !!m[1] } : {}), ...(row !== undefined ? { row, rowFixed: !!(m[2] ? m[3] : m[1]) } : {}) };
   };
   // Quotes and brackets that never close run to the end, so a crafted formula takes one pass.
   // Read an unquoted sheet span before cell references: Q1 in Q1:Q4!A3 is a sheet name.
   const re = /"(?:[^"]|"")*(?:"|$)|'(?:[^']|'')*(?:'|$)|\[(?:'[\s\S]|[^[\]']|\[(?:'[\s\S]|[^\]'])*(?:\]|$))*(?:\]|$)|[\p{L}\p{M}\p{N}_.$]+:[\p{L}\p{M}\p{N}_.$]+!|(\$?[A-Z]{1,3}):(\$?[A-Z]{1,3})(?![\p{L}\p{N}_.\\$(!])|(\$?\d{1,7}):(\$?\d{1,7})(?![\p{L}\p{N}_.\\$(!])|[\p{L}\p{N}_.\\$?]+/gu;
   let at = 0;
-  const push = (from: number, r: string) => {
+  const push = (from: number, len: number, ref: FormulaRef) => {
     if (from > at) parts.push(formula.slice(at, from));
-    parts.push(refOf(r));
-    at = from + r.length;
+    parts.push(ref);
+    at = from + len;
   };
   for (const m of formula.matchAll(re)) {
     const range = m[1] ? [m[1], m[2]!] : m[3] ? [m[3], m[4]!] : undefined;
     if (range) {
-      push(m.index, range[0]!);
-      push(m.index + range[0]!.length + 1, range[1]!);
-    } else if (/^\$?[A-Z]{1,3}\$?[1-9]\d{0,6}$/.test(m[0]) && !/[(![]/.test(formula[m.index + m[0].length] ?? '')) push(m.index, m[0]);
+      const a = refOf(range[0]!);
+      const b = refOf(range[1]!);
+      if (a && b) {
+        push(m.index, range[0]!.length, a);
+        push(m.index + range[0]!.length + 1, range[1]!.length, b);
+      }
+    } else if (/^\$?[A-Z]{1,3}\$?[1-9]\d{0,6}$/.test(m[0]) && !/[(![]/.test(formula[m.index + m[0].length] ?? '')) {
+      const ref = refOf(m[0]);
+      if (ref) push(m.index, m[0].length, ref);
+    }
   }
   if (at < formula.length) parts.push(formula.slice(at));
   return parts;
@@ -885,6 +930,8 @@ function sheetHtml(t: XmlNode, targets: ReturnType<typeof rels>, shared: string[
     const target = targets.get(l.attrs.id ?? '')?.target ?? '';
     if (contentHref(target) && !target.startsWith('#')) links.set((l.attrs.ref ?? '').split(':')[0]!, target + (l.attrs.location ? `#${l.attrs.location}` : ''));
   }
+  // Excel's "Show a zero in cells that have zero value", off for this sheet.
+  const hideZeros = !isOn(find(t, 'sheetView')?.attrs.showZeros, true);
   // Excel writes a filled-down formula out once, as a shared formula; the other cells only name it (`si`).
   const formulas = new Map<string, { parts: (string | FormulaRef)[]; row: number; col: number }>();
   let rowIdx = -1;
@@ -925,7 +972,7 @@ function sheetHtml(t: XmlNode, targets: ReturnType<typeof rels>, shared: string[
       else if (v !== '') {
         const n = Number(v);
         num = Number.isFinite(n);
-        text = num ? formatNumber(n, style?.fmt ?? (style?.date ? 'yyyy-mm-dd' : undefined), date1904) : v;
+        if (n !== 0 || !hideZeros || hasZeroSection(style?.fmt)) text = num ? formatNumber(n, style?.fmt ?? (style?.date ? 'yyyy-mm-dd' : undefined), date1904) : v;
       }
       // A formula is selectable in the formula bar even when the workbook has no cached result.
       if (text || formula) {

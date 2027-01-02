@@ -20,19 +20,19 @@ import { test } from 'node:test';
 type Row = Record<string, unknown> & { id: string; kind: string; item?: Record<string, unknown> };
 type Req = { name: string; app?: string; folded?: boolean; limit?: number; before?: string; fold?: string; since?: string; path: string };
 type Page = { events: Row[]; older: number; from: string; version?: string };
-const CASES = JSON.parse(fs.readFileSync(new URL('../web/chatwire.cases.json', import.meta.url), 'utf8')) as { requests: Req[]; olderBuilds: Req[] };
+const CASES = JSON.parse(fs.readFileSync(new URL('../web/chatwire.cases.json', import.meta.url), 'utf8')) as { requests: Req[]; item1Builds: Req[]; olderBuilds: Req[] };
 
 // Budgets: the values measured on the fixture below (in the comments) with about 25% headroom. `bytes`: the JSON as
 // sent before gzip (the phones decode all of it); `gzip`: what they download. For comparison, the whole chat (Find in
 // chat, and what the phones once loaded at every change) is 3.2 MB here, gzip 770 KB.
 const BUDGET = {
-  // "open chat" (?folded=1&limit=300&item=1) and "page before" (&before=): measured 765 KB, gzip 187 KB, 331 rows
+  // "open chat" (?folded=1&limit=300&item=2) and "page before" (&before=): measured 765 KB, gzip 187 KB, 331 rows
   // (the wake-up prompts are most of it). Before #8400 the open chat was 1.41 MB; with no limit (#8353) 3.2 MB.
   page: { bytes: 950_000, gzip: 235_000 },
-  // "chat loaded ahead" (?limit=60&item=1; also the priority card, the heads-up's quick answer): measured 129 KB,
+  // "chat loaded ahead" (?limit=60&item=2; also the priority card, the heads-up's quick answer): measured 129 KB,
   // gzip 32 KB.
   tail: { bytes: 162_000, gzip: 40_000 },
-  // "fold" (?fold=<id>&item=1, the steps of one finished turn opened): measured 4.3 KB, gzip 2.0 KB.
+  // "fold" (?fold=<id>&item=2, the steps of one finished turn opened): measured 4.3 KB, gzip 2.0 KB.
   fold: { bytes: 5_400, gzip: 2_600 },
   // The same three in the older shape (builds from before item=1; a tool step's values go twice): measured 766 KB /
   // gzip 187 KB, 165 KB / 33 KB and 7.6 KB / 2.1 KB.
@@ -56,20 +56,21 @@ const BUDGET = {
 /** The budget of each request of web/chatwire.cases.json, by its name ("find in chat" has none: it loads the whole
  *  chat once, on purpose). */
 const PAGE_BUDGET: Record<string, { bytes: number; gzip: number }> = { 'open chat': BUDGET.page, 'page before': BUDGET.page, 'chat loaded ahead': BUDGET.tail, fold: BUDGET.fold, 'poll since': BUDGET.poll };
-/** The same requests of builds from before `item=1` (the older shape, every value of a tool step twice). */
+/** The same requests of builds from before `item=2` (`item1Builds`: a few small values twice, held to the budgets of
+ *  today) and from before `item=1` (`olderBuilds`: the older shape, every value of a tool step twice). */
 const OLDER_BUDGET: Record<string, { bytes: number; gzip: number }> = { 'open chat': BUDGET.olderPage, 'page before': BUDGET.olderPage, 'chat loaded ahead': BUDGET.olderTail, fold: BUDGET.olderFold };
 
 // Values the older shape still sends twice, in an event's own field and inside its `item`: `kind.field`, or
 // `kind.field→itemField` when the item names it otherwise. Only for builds from before `item=1` (`olderBuilds` in
-// web/chatwire.cases.json), which read the event's fields and only decode the item; the apps of today ask `item=1`
-// and their requests (`requests`) must get none at all (server/phoneitems.ts sends every field once). A same-named
-// `text` or `summary` never goes out twice, not even for older builds (a Bot's wake-up prompt is 6 KB in every row of
-// its chat, #8400): the test refuses them in this list.
-// Values the item-only shape (`item=1`, the apps of today) still sends twice: small ones the apps' ItemFields
-// (iOS ItemFields.swift, Android ItemFields.kt) do not fill from the item yet, so server/phoneitems.ts must keep the
-// event's copy. This list must become empty: fill a field from the item in both apps first, then add it to
-// phoneitems.ts SAME and take it off here. Never add to it (a new duplicate is dropped in phoneitems.ts instead).
-const ITEM_SHAPE_DUPLICATES: readonly string[] = ['assistant.phase', 'compact.after', 'compact.before', 'compact.trigger', 'status.icon', 'status.tone'];
+// web/chatwire.cases.json), which read the event's fields and only decode the item; the apps of today ask `item=2`
+// and their requests (`requests`) get none at all: server/phoneitems.ts sends every field once (a new duplicate is
+// dropped there, in `SAME`, and both apps' ItemFields fill it from the item). A same-named `text` or `summary` never
+// goes out twice, not even for older builds (a Bot's wake-up prompt is 6 KB in every row of its chat, #8400): the
+// test refuses them in this list.
+// The builds that send `item=1` (`item1Builds`, from iPhone 2579 / Android 574 until `item=2`) get exactly these
+// twice: they read them from the event, not the item (server/phoneitems.ts SHAPE_1_KEEPS).
+// COMPAT-UNTIL 2027-07-06: phone builds that send item=1 (iPhone 2579 and up, Android 574 and up, before item=2)
+const ITEM1_APP_DUPLICATES: readonly string[] = ['assistant.phase', 'compact.after', 'compact.before', 'compact.trigger', 'status.icon', 'status.tone'];
 
 const OLDER_APP_DUPLICATES: readonly string[] = [
   'ask.question→title',
@@ -182,12 +183,13 @@ test('every request the phone apps send stays in its byte budget, holds a page a
 
   // Measure every request first (WIRE_REPORT prints it all), then hold each to its budget.
   type Got = { name: string; bytes: number; gzip: number; budget?: { bytes: number; gzip: number }; rows: Row[]; listRows?: object[]; page?: Page; limit?: number; twice: string[] };
-  /** Replays one list of cases: the apps of today (`requests`) or builds from before `item=1` (`olderBuilds`). */
-  const replay = async (cases: Req[], older: boolean) => {
+  /** Replays one list of cases: the apps of today (`requests`), builds from before `item=2` (`item1Builds`, `label`
+   *  "item=1 builds") or from before `item=1` (`olderBuilds`, `older`). */
+  const replay = async (cases: Req[], older: boolean, label = older ? 'older builds' : '') => {
     const got: Got[] = [];
     const budgets = older ? OLDER_BUDGET : PAGE_BUDGET;
     let open: Page | undefined;
-    const add = (g: Omit<Got, 'twice'>) => got.push({ ...g, name: older ? `${g.name} (older builds)` : g.name, twice: [...new Set(g.rows.flatMap(sentTwice))].sort() });
+    const add = (g: Omit<Got, 'twice'>) => got.push({ ...g, name: label ? `${g.name} (${label})` : g.name, twice: [...new Set(g.rows.flatMap(sentTwice))].sort() });
     for (const c of cases) {
       const name = c.app ? `${c.name} (${c.app})` : c.name;
       if (c.path.startsWith('/api/tasks?')) {
@@ -229,7 +231,9 @@ test('every request the phone apps send stays in its byte budget, holds a page a
   };
   const now = await replay(CASES.requests, false);
   const old = await replay(CASES.olderBuilds, true);
-  const got = [...now.got, ...old.got];
+  // Last: its poll adds a step of the Bot again, which would move the older builds' pages.
+  const item1 = await replay(CASES.item1Builds, false, 'item=1 builds');
+  const got = [...now.got, ...item1.got, ...old.got];
   const rowBytes = (r: object) => Buffer.byteLength(JSON.stringify(r));
   if (process.env.WIRE_REPORT) {
     console.log(JSON.stringify({ events: total, requests: got.map((g) => ({ name: g.name, bytes: g.bytes, gzip: g.gzip, rows: (g.listRows ?? g.rows).length, biggestRow: Math.max(0, ...(g.listRows ?? g.rows).map(rowBytes)), sentTwice: g.twice })) }, null, 2));
@@ -249,16 +253,17 @@ test('every request the phone apps send stays in its byte budget, holds a page a
     for (const e of g.rows) assert.ok(rowBytes(e) <= BUDGET.row, `${g.name}: a ${e.kind} row is ${rowBytes(e)} bytes (budget ${BUDGET.row}): ${sizes(e)}`);
     for (const r of g.listRows ?? []) assert.ok(rowBytes(r) <= BUDGET.listRow, `${g.name}: a chat of the list is ${rowBytes(r)} bytes (budget ${BUDGET.listRow})`);
   }
-  for (const { got: list, open } of [now, old]) {
+  for (const { got: list, open } of [now, item1, old]) {
     const before = list.find((g) => g.name.startsWith('page before'));
     assert.ok(before?.page && before.page.older < open.older && !before.rows.some((e) => e.id === open.from), `${before?.name}: the rows before the open page`);
     assert.ok((list.find((g) => g.name.startsWith('fold'))?.rows.length ?? 0) > 1, 'an opened fold has its steps');
   }
   for (const g of got.filter((x) => x.listRows)) assert.ok(g.listRows!.length > 80, `${g.name}: every chat`);
 
-  // Sent twice: for the apps of today only what ITEM_SHAPE_DUPLICATES still lists, for older builds exactly
-  // OLDER_APP_DUPLICATES; never a same-named text or summary.
-  assert.deepEqual([...new Set(now.got.flatMap((g) => g.twice))].sort(), [...ITEM_SHAPE_DUPLICATES].sort(), `values sent twice to the apps of today (item=1): drop the event's copy in server/phoneitems.ts (${now.got.filter((g) => g.twice.some((d) => !ITEM_SHAPE_DUPLICATES.includes(d))).map((g) => g.name).join(', ')})`);
-  assert.deepEqual([...ITEM_SHAPE_DUPLICATES, ...OLDER_APP_DUPLICATES].filter((d) => /\.(text|summary)$/.test(d)), [], 'text and summary never go out twice');
+  // Sent twice: nothing to the apps of today, exactly ITEM1_APP_DUPLICATES to the item=1 builds and
+  // OLDER_APP_DUPLICATES to older builds; never a same-named text or summary.
+  assert.deepEqual([...new Set(now.got.flatMap((g) => g.twice))].sort(), [], `values sent twice to the apps of today (item=2): drop the event's copy in server/phoneitems.ts SAME and fill it from the item in both apps' ItemFields (${now.got.filter((g) => g.twice.length).map((g) => g.name).join(', ')})`);
+  assert.deepEqual([...new Set(item1.got.flatMap((g) => g.twice))].sort(), [...ITEM1_APP_DUPLICATES].sort(), 'values sent twice to the builds that send item=1: exactly the ones they read from the event (server/phoneitems.ts SHAPE_1_KEEPS)');
+  assert.deepEqual([...ITEM1_APP_DUPLICATES, ...OLDER_APP_DUPLICATES].filter((d) => /\.(text|summary)$/.test(d)), [], 'text and summary never go out twice');
   assert.deepEqual([...new Set(old.got.flatMap((g) => g.twice))].sort(), [...OLDER_APP_DUPLICATES].sort(), 'values sent twice to older builds (an event field and its item): drop the copy, or list it in OLDER_APP_DUPLICATES with the reason');
 });

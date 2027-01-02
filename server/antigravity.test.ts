@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { until } from './testuntil.ts';
+import { randomPort } from './testport.ts';
 import { Acp, BRIDGE, acpErrorMessage, unwrapJsonError, Updates, agySupportsSteer, isAcpSteerBusy, isAcpSteerDeclined, allowPermission, guardedPermission, isReadOnlyPermission, permissionCall, readOnlyPermission, rejectPermission, bridgeServer, parseAgyWarning, parseModels, parseUsage, toolEvent, type AcpPromptResult, type ToolEv } from './antigravity.ts';
 
 test('parseModels reads the id and label lines of agy models', () => {
@@ -345,11 +346,7 @@ test('Acp: the reason of an ended agent cut at 500 keeps a whole emoji', async (
 });
 
 test('the bridge waits for Dreamshift while it restarts: a refused connection and a 503 are tried again', async () => {
-  // A free port with nothing on it yet.
-  const probe = http.createServer();
-  await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
-  const port = (probe.address() as { port: number }).port;
-  await new Promise((r) => probe.close(r));
+  const port = randomPort();
   const def = bridgeServer(process.execPath, `http://127.0.0.1:${port}/mcp/task1`, null);
   const child = spawn(def.command, def.args, { stdio: ['pipe', 'pipe', 'inherit'] });
   let out = '';
@@ -543,6 +540,19 @@ test('Updates tracks active tools and fires onStepBoundary when the last tool fi
   u.on({ sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'completed' });
   assert.equal(u.busy, false);
   assert.equal(boundaries, 1);
+});
+
+test('a cancelled tool call is over: its step ends, its subagent stops and the next message can go in', () => {
+  for (const status of ['cancelled', 'canceled']) {
+    const seen: unknown[] = [];
+    const u = new Updates({ text: () => {}, tool: (id, ev, done) => seen.push([id, ev.status, ev.result, done]), context: () => {}, subagent: (id, info) => seen.push([id, info.status]) });
+    u.onStepBoundary = () => seen.push('boundary');
+    u.on({ sessionUpdate: 'tool_call', toolCallId: 's1', name: 'invoke_subagent', status: 'in_progress', rawInput: { Role: 'Check the docs' } });
+    seen.length = 0;
+    u.on({ sessionUpdate: 'tool_call_update', toolCallId: 's1', status, rawOutput: { output: 'Not allowed' } });
+    assert.equal(u.busy, false);
+    assert.deepEqual(seen, ['boundary', ['s1', 'cancelled', 'Not allowed', true], ['s1', 'stopped']]);
+  }
 });
 
 test('agyStartFailure: only the start failure on the last line counts', async () => {

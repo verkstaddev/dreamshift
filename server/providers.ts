@@ -41,6 +41,7 @@ import { kitBin, kitCommandLine, kitDir, kitLink } from './kitcmd.ts';
 import { AGENTS, agentSpec, learnedOptions, sessionModels, sessionOptions, type AcpSession, type AcpAgentSpec } from './acpagents.ts';
 import { acpBin, acpLoginCommand, authMethodsOf, learnedAll, mayProbe, notInstalled, probe, recheckProbe } from './acpprobe.ts';
 
+import { modelsUrl } from './agentloop.ts';
 import { ENGINES, can, type Engine, type EngineCaps } from './engines.ts';
 import { isLocalNetwork } from '../kit/lib/localaddr.mjs';
 export type { Engine } from './engines.ts';
@@ -440,7 +441,7 @@ export function updateProvider(id: string, patch: Partial<Pick<Provider, 'name' 
   const dup = duplicateProviderError(next, list, id);
   if (dup) throw new Error(dup);
   invalidateProviderStatus(id);
-  if (next.kind === 'anthropic') dropModels(id);
+  dropProviderCaches(id);
   list[i] = next;
   save(list);
   return withCustomKey(next);
@@ -494,7 +495,7 @@ export async function removeProvider(id: string) {
   }
   providerShares.forget(id);
   invalidateProviderStatus(id);
-  if (p?.kind === 'anthropic') dropModels(id);
+  dropProviderCaches(id);
   for (const k of seenEmails.keys()) if (k.endsWith(`\0${id}`)) seenEmails.delete(k);
   save(loadSaved().filter((p) => p.id !== id));
 }
@@ -1542,12 +1543,12 @@ export function refusedModel(error: string | null | undefined): string | null {
 }
 
 /** Claude Code prints the same "[claude-code:unrecognized_model]" line as a mere notice for a Claude model newer than
- *  itself, and runs it. With a model we list the line is never why a turn failed: without it the real reason shows, and a
- *  bare crash is one again (crashRetryDelay). */
-export function dropModelNotice(error: string): string {
+ *  itself and for every other company's model, and runs it. With a model we list, or when the provider had an `outage`,
+ *  the line is never why the turn failed: without it the real reason shows, and a bare crash is one again (crashRetryDelay). */
+export function dropModelNotice(error: string, outage = false): string {
   const rest = error.replace(/\[claude-code:unrecognized_model\] (\{[^\n]*\})\s*/g, (line, json: string) => {
     const model = json.match(/"model"\s*:\s*"([^"\\\n]+)"/)?.[1];
-    return model && (KINDS.claude.models.includes(model) || CLAUDE_PINNED.includes(model)) ? '' : line;
+    return outage || (model && (KINDS.claude.models.includes(model) || CLAUDE_PINNED.includes(model))) ? '' : line;
   });
   return rest === error ? error : rest.replace(/\. stderr:\s*$/, '').trim();
 }
@@ -1667,6 +1668,7 @@ export async function providerModels(p: Provider, person?: string | null): Promi
   if (DEMO && p.kind === 'ollama' && !ids.length) ids.push('qwen3-coder:30b', 'gpt-oss:20b', 'llama3.2:3b');
   if (DEMO && p.kind === 'lmstudio' && !ids.length) ids.push('qwen3-coder-30b', 'gpt-oss-20b');
   let agyList: AgyCatalog | undefined;
+  let unread = false;
   try {
     if (p.kind === 'acp') {
       // What the credential's sessions reported (the status probe, every turn): the shared source's list when that
@@ -1696,7 +1698,7 @@ export async function providerModels(p: Provider, person?: string | null): Promi
       const key = p.kind === 'anthropic' && !p.keyless && p.key ? readSharedKeyFor(p, person).key : null;
       const headers: Record<string, string> = key ? { 'x-api-key': key, Authorization: `Bearer ${key}`, 'anthropic-version': '2023-06-01' } : {};
       // A custom endpoint's key must stay at its own address.
-      const j = await getJson(`${withoutV1(p.baseUrl)}/v1/models`, headers, key ? 'error' : 'follow');
+      const j = await getJson(ownLoop(p) ? modelsUrl(p.baseUrl) : `${withoutV1(p.baseUrl)}/v1/models`, headers, key ? 'error' : 'follow');
       ids.push(...chatModelIds(j));
     } else if (p.kind === 'openrouter') {
       const j = (await getJson('https://openrouter.ai/api/v1/models?supported_parameters=tools')) as { data?: { id: string; name?: string }[] };
@@ -1705,6 +1707,7 @@ export async function providerModels(p: Provider, person?: string | null): Promi
     }
   } catch {
     // offline or not running: only the favourites
+    unread = true;
   }
   // Codex: its live list with each model's options (favourites first); only the favourites when it does not answer.
   let codexListed: CodexListed[] = [];
@@ -1745,9 +1748,9 @@ export async function providerModels(p: Provider, person?: string | null): Promi
     const named = p.kind === 'acp' && !id && resolved && ids.includes(resolved) ? `Default (${label})` : label; // i18n-ignore: a model's name
     return { provider: p.id, id, ...(id === defaultId && id ? { isDefault: true } : {}), label: named, ...(options?.length ? { options } : {}) };
   });
-  // A Codex list that did not answer is kept for 30 s only (MODELS_EMPTY_MS): with the usual 5 minutes, one slow start of
+  // A list that did not answer is kept for 30 s only (MODELS_EMPTY_MS): with the usual 5 minutes, one slow start of
   // Codex left every picker with only "Default model" for that long.
-  const emptyList = !DEMO && ((p.kind === 'codex' && !codexListed.length) || (p.kind === 'antigravity' && !models.length));
+  const emptyList = !DEMO && (unread || (p.kind === 'codex' && !codexListed.length) || (p.kind === 'antigravity' && !models.length));
   modelCache.set(cacheKey, { at: emptyList ? Date.now() - (MODELS_CACHE_MS - MODELS_EMPTY_MS) : Date.now(), models });
   return models;
 }
@@ -1782,6 +1785,13 @@ function acpModelsOf(p: Provider, person: string | null | undefined): { id: stri
 export const dropModels = (id: string) => {
   for (const k of modelCache.keys()) if (k === id || k.startsWith(`${id}\0`)) modelCache.delete(k);
 };
+
+/** Drops a provider's model catalogs and Automatic tiers after it is edited or removed. */
+function dropProviderCaches(id: string) {
+  dropModels(id);
+  for (const k of agyCatalogs.keys()) if (k === id || k.startsWith(`${id}\0`)) agyCatalogs.delete(k);
+  for (const k of tierCache.keys()) if (k.endsWith(`\0${id}`)) tierCache.delete(k);
+}
 
 export function refreshSignInModels(p: Provider, person?: string | null) {
   invalidateProviderStatus(p.id);

@@ -1115,6 +1115,7 @@ class MainActivity : ComponentActivity() {
         val actions = remember(id, personal.routeMode) {
             TaskActions(
                 later = { store.remind(id, it) },
+                unremind = { store.unremind(id) },
                 archive = { store.archive(id) },
                 unarchive = { store.unarchive(id) },
                 stop = { store.stop(id) },

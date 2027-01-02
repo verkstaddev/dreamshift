@@ -482,8 +482,9 @@ export const ownWords = (person: string | null, text: string): string => serverT
 /** A question card as one message (markdown). With `buttons` the hint says to tap. Dreamshift's own words (the hints,
  *  "Reply with one line each") follow `lang` (German from web/i18n/de/server.ts); the agent's words stay as they are.
  *  `repeat`: the agent's text right before already asked it (`repeatsAsk`), so only the hint and what waits elsewhere
- *  go out, and the person does not read the same question twice. */
-export function cardAsk(ev: AskEv, buttons = false, lang: Language = 'en', repeat = false): string {
+ *  go out, and the person does not read the same question twice. `listed`: the choices show already (buttons, or the
+ *  agent's text listed every one), so their numbered list is left out too. */
+export function cardAsk(ev: AskEv, buttons = false, lang: Language = 'en', repeat = false, listed = repeat): string {
   const tr = (s: string) => serverTextIn(lang, s);
   // Bold only a plain question: markdown inside it would break the outer ** ("**a **b** c**").
   const head = (q: string) => `❓ ${/[*_`]/.test(q) ? q : `**${q}**`}`;
@@ -494,7 +495,7 @@ export function cardAsk(ev: AskEv, buttons = false, lang: Language = 'en', repea
   if (ev.fields?.length) lines.push('', `✏️ ${tr('Reply with one line each:')}`, ...ev.fields.map((f) => `${f.label}: ${f.value ?? (f.placeholder ? tr(`(e.g. ${f.placeholder})`) : '…')}`));
   const [{ options: opts }, ...more] = pagesOf(ev);
   const list = (os: typeof opts) => os.map((o, i) => `${i + 1}. ${o.label}${o.description ? ` – ${o.description}` : ''}`);
-  if (opts.length && !repeat) lines.push('', ...list(opts));
+  if (opts.length && !listed) lines.push('', ...list(opts));
   for (const q of more) lines.push('', head(q.question), '', ...list(q.options));
   if (opts.length || more.length) {
     const how = buttons ? 'Tap a choice' : 'Answer with a number';
@@ -562,7 +563,9 @@ export function outgoingMd(ev: ChatEvent, buttons = false, lang: Language = 'en'
     // Several questions: no buttons, since one tap would close the card, and never shortened, since only its text shows the choices.
     const several = !!ev.more?.length;
     const opts = several ? [] : ev.options.filter((o) => o.kind !== 'remind');
-    return { text: cardAsk(ev, buttons, lang, !several && !!before && repeatsAsk(ev, before)), media: ev.media ?? [], ...(opts.length ? { choices: opts.map((o) => ({ label: o.label })), card: ev.id } : {}) };
+    const repeat = !several && !!before && repeatsAsk(ev, before);
+    // Without buttons a number picks from the list: it stays unless the text before listed every choice.
+    return { text: cardAsk(ev, buttons, lang, repeat, repeat && (buttons || listsChoices(ev, before!))), media: ev.media ?? [], ...(opts.length ? { choices: opts.map((o) => ({ label: o.label })), card: ev.id } : {}) };
   }
   if (ev.kind === 'done') {
     if (ev.deciding) return null;
@@ -604,7 +607,12 @@ const loose = (s: string) => s.toLowerCase().replace(/[*_`~#>\[\]()"'„“”�
 export function repeatsAsk(ev: AskEv, text: string): boolean {
   const t = loose(text);
   const q = loose(ev.question);
-  if (q.length >= 8 && t.includes(q)) return true;
+  return (q.length >= 8 && t.includes(q)) || listsChoices(ev, text);
+}
+
+/** Whether the text holds every choice of the card (two at least). */
+function listsChoices(ev: AskEv, text: string): boolean {
+  const t = loose(text);
   const opts = ev.options.filter((o) => o.kind !== 'remind').map((o) => loose(o.label));
   return opts.length >= 2 && opts.every((o) => o.length >= 3 && t.includes(o));
 }
@@ -631,8 +639,10 @@ export function openDone(events: ChatEvent[]): DoneEv | undefined {
 }
 
 /** How a message goes into the chat task: an API call (path below /api/tasks/<id>/) and its body. */
-export function routeReply(events: ChatEvent[], text: string, voice?: string): { action: 'reply' | 'next'; body: Record<string, unknown> } {
-  const ask = openAsk(events);
+export function routeReply(events: ChatEvent[], text: string, voice?: string, card?: string): { action: 'reply' | 'next'; body: Record<string, unknown> } {
+  const done = openDone(events);
+  // A button names its card: a tap on the open done card picks its step, also while a question is open.
+  const ask = card && card === done?.id ? undefined : openAsk(events);
   if (ask) {
     const opts = ask.options.filter((o) => o.kind !== 'remind');
     const nums = !voice && !ask.more?.length ? picks(text, opts.length) : null;
@@ -642,7 +652,6 @@ export function routeReply(events: ChatEvent[], text: string, voice?: string): {
     }
     return { action: 'reply', body: { text, askId: ask.id, ...(voice ? { voice } : {}) } };
   }
-  const done = openDone(events);
   if (done && !voice) {
     const steps = (done.nextSteps ?? []).map((s, i) => ({ s, i })).filter((x) => x.s.kind !== 'remind');
     const nums = picks(text, steps.length);
@@ -796,7 +805,7 @@ export async function inbound(person: string | null, ch: ChannelId, m: InMsg): P
   const at = Date.now();
   if (voice) void voiceResult(voice).then((r) => appendChat(person, { at, from: 'person', ref, text: joinVoice(text, r.text) || '(voice message, not transcribed)', voice: true }), () => {});
   else appendChat(person, { at, from: 'person', ref, text });
-  await deliver(person, text, voice, ref, ch, m.files?.length ? text : own);
+  await deliver(person, text, voice, ref, ch, m.files?.length ? text : own, m.card);
 }
 
 /** Commands the person can write instead of a message. */
@@ -808,7 +817,7 @@ const inboundNow = new Set<string>();
 const startingFor = new Set<string>();
 
 /** The person's message into the chat task (starting it when there is none). */
-export async function deliver(person: string | null, text: string, voice?: string, ref?: number, ch?: ChannelId, own = text) {
+export async function deliver(person: string | null, text: string, voice?: string, ref?: number, ch?: ChannelId, own = text, card?: string) {
   const ctx: Ctx = person ? { person, actor: { kind: 'person', person } } : { person: null, actor: { kind: 'system' } };
   const st = chatState(person);
   const live = (t: Task | undefined): t is Task => !!t && (person === null || t.owner === person);
@@ -829,7 +838,7 @@ export async function deliver(person: string | null, text: string, voice?: strin
   if (live(task)) {
     inboundNow.add(task.id);
     try {
-      const r = routeReply(getEvents(task.id), own, voice);
+      const r = routeReply(getEvents(task.id), own, voice, card);
       // An ordinary message (not a pick) goes with its quote and number.
       if (r.action === 'reply' && r.body.text === own) r.body.text = ref ? `[#${ref}] ${text}`.trim() : text;
       const res = await callApi(ctx, 'POST', `/api/tasks/${task.id}/${r.action}`, { ...r.body, mode: 'continue' });
@@ -968,10 +977,15 @@ export function startChannels() {
       const fromMessenger = inboundNow.has(task.id) || startingFor.has(keyOf(person));
       remember(m.event.id);
       if (fromMessenger) return;
-      const text = m.event.text.trim();
-      if (!text) return;
-      appendChat(person, { at: m.event.at, from: 'person', text });
-      void say(person, `💻 In Dreamshift: ${text}`, [], { log: false });
+      const { at, text, voice } = m.event;
+      const mirror = (words: string) => {
+        if (!words) return;
+        appendChat(person, { at, from: 'person', text: words, ...(voice ? { voice: true } : {}) });
+        void say(person, `💻 In Dreamshift: ${words}`, [], { log: false });
+      };
+      // A voice message, or dictated and sent before its words were ready: it goes out with them, as in `inbound`.
+      if (voice) void voiceResult(voice.id).then((r) => mirror(joinVoice(text, r.text).trim()), () => {});
+      else mirror(text.trim());
       return;
     }
     // A scheduled run's own text stays in the task: a run reaches the chat only on purpose (POST /api/chat/send).

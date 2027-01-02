@@ -55,7 +55,7 @@ export type Pending = 'ask' | 'done' | 'reply' | 'stopped' | 'error' | 'limit' |
  *  itself as the agent's new page (web `pageToOpen`, the phones' `PreviewSeen.unseen`). */
 export type LocalBrowserPage = { url: string; label: string; at: number; path?: string; rev?: number; byPerson?: true };
 
-export type HeldPrompt = { text: string; evIds: string[]; keep?: HeldPrompt[]; note?: boolean };
+export type HeldPrompt = { text: string; evIds: string[]; keep?: HeldPrompt[]; note?: boolean; /** the card this message answers, waiting for a fresh run to end */ askId?: string };
 export type HeldTurn = {
   by?: UserBy;
   who?: string;
@@ -330,11 +330,12 @@ export type Subagent = {
  *   "cua_mac" for computer use on the Mac). Absent: every connector (jobs from before). `[]`: none but Dreamshift's tools.
  * `lastCheckAt`, `skips`: when the gate last ran, how many runs it skipped in a row.
  * `failures`: runs in a row that ended with "Failed:" or an error; at FAIL_PAUSE the job pauses (`paused`: since when).
+ * `endsAt`: from this time on no run starts; the job pauses then (`pauseEndedJobs` in runner.ts).
  */
 /** `title`: a short name for the job (2-5 words), shown in the app instead of the prompt (`nameJobs` in runner.ts). */
 export type JobTally = { checks: number; runs: number; quiet: number; since: number };
 /** `tally`: checks (gate asked or a due run), runs started and runs that ended quiet, since `since` (bumpTally). */
-export type WorkflowJob = { id: string; /** After a merge the job keeps its original state file. */ stateTaskId?: string; cron: string; prompt: string; title?: string; /** one sentence in plain words: what it checks or does (the work list shows it) */ about?: string; /** how its last run ended (worklist.ts jobLast) */ last?: JobLast; tally?: JobTally; nextRunAt: number; lastRunAt?: number | null; gate?: string; fresh?: boolean; model?: string; connectors?: string[]; /** the time zone its cron runs in (the app's when it was made or edited, cronzone.ts); none: the person's current one */ tz?: string; /** set up with New task's Repeat (addjob.ts): the person's own, never a forgotten monitor (straycron.ts) */ repeat?: boolean; lastCheckAt?: number | null; skips?: number; failures?: number; paused?: number | null };
+export type WorkflowJob = { id: string; /** After a merge the job keeps its original state file. */ stateTaskId?: string; cron: string; prompt: string; title?: string; /** one sentence in plain words: what it checks or does (the work list shows it) */ about?: string; /** how its last run ended (worklist.ts jobLast) */ last?: JobLast; tally?: JobTally; nextRunAt: number; lastRunAt?: number | null; gate?: string; fresh?: boolean; model?: string; connectors?: string[]; /** the time zone its cron runs in (the app's when it was made or edited, cronzone.ts); none: the person's current one */ tz?: string; /** set up with New task's Repeat (addjob.ts): the person's own, never a forgotten monitor (straycron.ts) */ repeat?: boolean; lastCheckAt?: number | null; skips?: number; failures?: number; paused?: number | null; endsAt?: number };
 /** A fresh scheduled run in progress (WorkflowJob.fresh): its own session; follow-ups of the run (orchestrator, a
  *  crash retry, a restart) go on in it. The person's next message goes to the task's own session with a handover.
  *  `input`: what changes from run to run (the gate's output, cards still open). It is not in the run's first message,
@@ -811,6 +812,8 @@ export type Undo = {
    *  says so: Undo (`restore`, the phones' `unremind`) deletes that chat while the row is still the last one here and
    *  the chat still waits. Gone once used or with the next split. */
   split?: { task: string; row: string };
+  /** The cards Archive of a scheduled chat or Back to Bots closed: Undo and Restore open them again. Gone once it leaves Archive. */
+  cards?: string[];
 };
 
 /** The task's Undo record with `part` changed (an undefined key removes that part); undefined once nothing is left. */
@@ -881,6 +884,8 @@ export function updateTask(id: string, patch: Partial<Task>): Task | undefined {
     if (!wasArchived) task.archivedAt = now;
   } else delete task.archivedAt;
   if (wasArchived && (task.status !== 'archived' || 'remindAt' in patch || wasOwner !== task.owner)) task.undo = undoWith(task, { sideReminder: undefined, stopped: undefined });
+  // Not with a second Archive (a double tap): it closes no card and still has to leave the list for Undo.
+  if (wasArchived && task.status !== 'archived') task.undo = undoWith(task, { cards: undefined });
   if (!task.undo) delete task.undo;
   // Archiving a task with a schedule (or sending a standing Bot Back to Bots) puts its open cards away: the person
   // decided, and an archived workflow or idle Bot with an open card would stay under Needs input (viewOf in push.ts,
@@ -901,10 +906,14 @@ export function updateTask(id: string, patch: Partial<Task>): Task | undefined {
   }
   if (closing) {
     const why = backToBotsClose ? 'Back to Bots' : 'Archived';
+    const cards: string[] = [];
     for (const e of storedEvents(id)) {
       if (e.kind === 'ask' && !e.answered && !e.closed && !isTakeover(e)) patchEvent(id, e.id, { answered: true, closed: why, mac: {} });
-      if (e.kind === 'stack' && !e.closed && stackWaits(e)) patchEvent(id, e.id, { closed: why });
+      else if (e.kind === 'stack' && !e.closed && stackWaits(e)) patchEvent(id, e.id, { closed: why });
+      else continue;
+      cards.push(e.id);
     }
+    updateTask(id, { undo: undoWith(task, { cards: cards.length ? cards : undefined }) });
   }
   return task;
 }
@@ -931,7 +940,14 @@ export const comeBack = (t: Pick<Task, 'undo'>) => ({ status: 'input' as const, 
 /** Undo or Restore that takes an archived main chat out of Archive: its side chats come back with the reminders they
  *  had (updateTask alone brings them back without). Call before the updateTask that leaves Archive. */
 export function leaveArchiveByUndo(t: Task) {
+  if (t.status === 'archived') reopenCards(t);
   if (t.status === 'archived' && t.archivedAt && !t.sideOf) bringBackSideChats(t.id, t.archivedAt, true);
+}
+
+/** Undo of Archive or Back to Bots, and Restore: the cards it closed are open again. */
+export function reopenCards(t: Task) {
+  for (const id of t.undo?.cards ?? []) patchEvent(t.id, id, { answered: undefined, closed: undefined });
+  updateTask(t.id, { undo: undoWith(t, { cards: undefined }) });
 }
 
 /** Startup migrations (migrate.ts): `fn` changes a task in place and returns true when it did. No updatedAt, no

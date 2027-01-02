@@ -952,6 +952,15 @@ class Store(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Where the open chat's loaded run starts (the time of its first event), null when the whole chat is loaded: a
+     *  kept message older than it may have a copy further up (OutboxRules.reachesBack). An unknown start reaches
+     *  nothing. */
+    private fun openChatFrom(): Double? {
+        if (chatOlder.value == 0) return null
+        val from = chatEarlierFrom ?: return Double.MAX_VALUE
+        return chatServer.firstOrNull { it.id == from }?.at ?: Double.MAX_VALUE
+    }
+
     /** A polled end page of the open chat (`key`: "<id>|<folded>"): what the chat shows of the server's events. With
      *  older pages loaded the page joins onto them (ChatPaging.join); when it cannot (a gap, a carried card finished)
      *  the older pages go and the chat starts again from the page alone. */
@@ -1035,12 +1044,16 @@ class Store(app: Application) : AndroidViewModel(app) {
         val gen = chatLoadGen
         val key = chatPagingKey ?: return
         val folded = wantFolded()
+        val pageAtStart = lastPage
+        val carriedAtStart = chatCarried
         chatEarlierLoading = true
         viewModelScope.launch {
             try {
                 val whole = runCatching { Api(p).events(id, folded, etag = null, limit = null).events }.getOrNull() ?: return@launch
                 if (pairing.value != p || gen != chatLoadGen || openTask.value != id || chatPagingKey != key) return@launch
-                chatServer = whole
+                // A poll may already have shown a newer reply. Keep that end page, or leave it alone if there is a gap.
+                chatServer = if (lastPage == pageAtStart) whole
+                    else ChatPaging.join(whole, lastPage, lastPageFrom, carriedAtStart) ?: return@launch
                 chatEarlier = true
                 chatOlder.value = 0
                 chatEarlierFrom = null
@@ -1483,6 +1496,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             return
         }
         sending.value = true
+        val pressedAt = System.currentTimeMillis()
         viewModelScope.launch {
             var kept: TextOutbox.Item? = null
             try {
@@ -1499,6 +1513,10 @@ class Store(app: Application) : AndroidViewModel(app) {
                 }
                 refreshNow()
                 kept?.let { TextOutbox.remove(it.id) }
+                // A later message of mine went through: older "Not sent" ones of this task wait for Retry (#7396).
+                // The press, not now: a text written while this one's files uploaded is newer.
+                val pressed = kept?.at ?: pressedAt
+                Outboxes.wentThrough(id, pressed)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e !is ApiException) ErrorLog.add("Reply failed", e)
@@ -1537,12 +1555,14 @@ class Store(app: Application) : AndroidViewModel(app) {
      *  reply box with the server's words, as for a new reply. */
     private fun sendKept(p: Pairing, item: TextOutbox.Item, auto: Boolean) {
         val now = System.currentTimeMillis()
-        TextOutbox.change(item.id) { it.copy(state = OutboxRules.State.SENDING.id, error = null, triedAt = if (auto) now else it.triedAt) }
+        // Retry by the person sends it even when a later message went through (#7396).
+        TextOutbox.change(item.id) { it.copy(state = OutboxRules.State.SENDING.id, error = null, triedAt = if (auto) now else it.triedAt, overtaken = if (auto) it.overtaken else false) }
         viewModelScope.launch {
             try {
                 inOrder(item.taskId) { Api(p).reply(item.taskId, item.text, mode = item.mode, askId = item.askId, note = item.note, key = item.key) }
                 refreshNow()
                 TextOutbox.remove(item.id)
+                Outboxes.wentThrough(item.taskId, item.at)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e !is ApiException) ErrorLog.add("Kept reply failed", e)
@@ -1601,8 +1621,21 @@ class Store(app: Application) : AndroidViewModel(app) {
         texts().map { it.taskId }.distinct().forEach { t ->
             (if (t == openTask.value && chatLoaded.value) events.value else keptChats[t])?.let { TextOutbox.settle(t, it) }
         }
-        for (item in texts()) if (OutboxRules.resendNow(item.at, OutboxRules.State.of(item.state), conn(item.taskId, item.triedAt, item.failedAt))) sendKept(p, item, auto = true)
-        for (item in voices()) if (OutboxRules.resendNow(item.at, OutboxRules.State.FAILED, conn(item.taskId, item.triedAt, item.failedAt))) VoiceOutbox.retry(ctx, item.id, auto = true)
+        // Never one that a later message of mine went past or is on its way ahead of (OutboxRules.newerWent, #7396),
+        // and a text only when the chat it was settled against reaches back to it (OutboxRules.reachesBack): the open
+        // chat may hold only its end, a chat read here is read whole.
+        val mayGo = HashSet<String>()
+        (texts().map { it.taskId } + voices().map { it.taskId }).distinct().forEach { t ->
+            val mine = TextOutbox.forTask(t).filter { it.server == server }.map { it.id to it.mine } +
+                VoiceOutbox.forTask(t).filter { it.server == server }.map { it.id to it.mine }
+            val all = mine.map { it.second }
+            mine.forEach { (id, m) -> if (m.state == OutboxRules.State.FAILED && !OutboxRules.newerWent(m, all)) mayGo += id }
+        }
+        fun reaches(item: TextOutbox.Item) = OutboxRules.reachesBack(item.after, if (item.taskId == openTask.value && chatLoaded.value) openChatFrom() else null)
+        // One the loaded chat does not reach back to waits for the person: its line no longer says it sends by itself.
+        for (item in texts()) if (item.failed) { val far = !reaches(item); if (far != item.outOfReach) TextOutbox.change(item.id) { it.copy(outOfReach = far) } }
+        for (item in texts()) if (item.id in mayGo && reaches(item) && OutboxRules.resendNow(item.at, OutboxRules.State.of(item.state), conn(item.taskId, item.triedAt, item.failedAt))) sendKept(p, item, auto = true)
+        for (item in voices()) if (item.id in mayGo && OutboxRules.resendNow(item.at, OutboxRules.State.FAILED, conn(item.taskId, item.triedAt, item.failedAt))) VoiceOutbox.retry(ctx, item.id, auto = true)
     }
 
     /** One task's sends, one after the other (a fair Mutex: in the order they were sent), voice messages too (VoiceOutbox). */
@@ -2147,8 +2180,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             val why = try {
                 if (NewChatUndo.wentOn(api.events(id))) tr("The chat has work in it now. Delete it from its menu.")
                 else {
-                    runCatching { api.action(id, "stop") }
-                    api.action(id, "delete")
+                    api.action(id, "undo-create")
                     null
                 }
             } catch (e: ApiException) {
@@ -2681,28 +2713,62 @@ class Store(app: Application) : AndroidViewModel(app) {
     private fun undoArchive(t: TaskItem) {
         // Working between turns: the archive's stop ended that, so it comes back Stopped, with Resume, as on the web.
         val stopped = t.status == "working" && !t.busy
-        action(t.id, "restore", mapOf(
-            "status" to (if (stopped) "input" else t.status),
-            "pending" to (if (stopped) "stopped" else t.pending),
-            "remindAt" to t.remindAt,
-            "remindThen" to t.remindThen?.let { mapOf("reply" to it.reply, "askId" to it.askId) },
-            "resume" to t.busy,
-        ))
+        action(t.id, "restore", restoreBody(t, if (stopped) "input" else t.status, if (stopped) "stopped" else t.pending, resume = t.busy))
+    }
+
+    /** The body of `restore`: a state, and the reminder of `t` with its follow-up. */
+    private fun restoreBody(t: TaskItem, status: String, pending: String?, resume: Boolean): Map<String, Any?> = mapOf(
+        "status" to status,
+        "pending" to pending,
+        "remindAt" to t.remindAt,
+        "remindThen" to t.remindThen?.let { mapOf("reply" to it.reply, "askId" to it.askId) },
+        "resume" to resume,
+    )
+
+    /** The toast of a reminder set, moved or removed. Its Undo puts the reminder of `before`, the chat from before it,
+     *  back (the iPhone's `reminderBack`): with one, `restore` with its time and follow-up; with none, `unremind`, which
+     *  also deletes a chat its follow-up was split off into. A reminder never changes the chat's state, so that one stays
+     *  as it is now, and a turn that ended meanwhile does not go on again. `before` null (a chat the list does not
+     *  have): no Undo rather than a wrong one. */
+    private fun reminderToast(what: String, before: TaskItem?): Toast {
+        if (before == null) return Toast(what)
+        return undoToast(what) { api ->
+            if ((before.remindAt ?: 0.0) > System.currentTimeMillis()) {
+                val now = tasks.value.firstOrNull { it.id == before.id } ?: before
+                api.action(before.id, "restore", restoreBody(before, now.status, now.pending, resume = false))
+            } else {
+                api.action(before.id, "unremind")
+            }
+        }
     }
 
     fun unarchive(id: String) = action(id, "unarchive") { toast.value = Toast(tr("Back in Active")) }
 
     /** Hides the task until `until` (ms). */
-    fun remind(id: String, until: Long) =
-        action(id, "remind", mapOf("until" to until)) { decided(id, tr("Reminder set · back {when}", "when" to RemindTimes.text(until)), undo = { action(id, "unremind") }, leave = true) }
+    fun remind(id: String, until: Long) {
+        val before = tasks.value.firstOrNull { it.id == id }
+        action(id, "remind", mapOf("until" to until)) {
+            val note = tr("Reminder set · back {when}", "when" to RemindTimes.text(until))
+            decided(id, note, undo = reminderToast(note, before).undo, leave = true)
+        }
+    }
+
+    /** Unremind (the chat's menu): the chat is back at once, with Undo. */
+    fun unremind(id: String) {
+        val before = tasks.value.firstOrNull { it.id == id }
+        action(id, "unremind") { toast.value = reminderToast(tr("Reminder removed"), before) }
+    }
 
     /** The agent's own reminder: a remind option of a card (`askId`, `option`) or a remind step of the done card (`step`).
      *  The server reads its time and keeps its follow-up. */
-    fun remindFrom(id: String, from: Map<String, Any?>) =
+    fun remindFrom(id: String, from: Map<String, Any?>) {
+        val before = tasks.value.firstOrNull { it.id == id }
         action(id, "remind", from) {
             val until = tasks.value.firstOrNull { it.id == id }?.remindAt?.toLong()
-            decided(id, until?.let { tr("Reminder set · back {when}", "when" to RemindTimes.text(it)) } ?: tr("Reminder set"), undo = { action(id, "unremind") }, leave = true)
+            val note = until?.let { tr("Reminder set · back {when}", "when" to RemindTimes.text(it)) } ?: tr("Reminder set")
+            decided(id, note, undo = reminderToast(note, before).undo, leave = true)
         }
+    }
 
     /** Priority on for `minutes` (null: until turned off), or off (POST /api/tasks/<id>/priority). */
     fun setPriority(id: String, on: Boolean, minutes: Int? = null) {
@@ -3003,7 +3069,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     }
 
     /** A row's swipe or long-press menu: archive, unarchive, remind (in 1 hour) or unremind. The row leaves at once;
-     *  Archive and the reminder say so in the toast, with Undo. */
+     *  Archive, the reminder and Unremind say so in the toast, with Undo. */
     fun listAction(t: TaskItem, name: String) {
         if (name == "delete") return deleteChat(t.id)
         val id = t.id
@@ -3015,7 +3081,8 @@ class Store(app: Application) : AndroidViewModel(app) {
             if (!ok) return@launch
             when (name) {
                 "archive" -> toast.value = Toast(if (t.isStandingBot) tr("Back in Bots") else if (t.hasWorkflow) tr("Back in Scheduled") else tr("Archived"), undo = { undoArchive(t) })
-                "remind" -> toast.value = Toast(tr("Reminder set · back {when}", "when" to RemindTimes.text(until)), undo = { action(id, "unremind") })
+                "remind" -> toast.value = reminderToast(tr("Reminder set · back {when}", "when" to RemindTimes.text(until)), t)
+                "unremind" -> toast.value = reminderToast(tr("Reminder removed"), t)
             }
         }
     }
@@ -3027,7 +3094,7 @@ class Store(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val ok = call { it.action(id, "remind", mapOf("until" to until)) }
             hidden.value = hidden.value - id
-            if (ok) toast.value = Toast(tr("Reminder set · back {when}", "when" to RemindTimes.text(until)), undo = { action(id, "unremind") })
+            if (ok) toast.value = reminderToast(tr("Reminder set · back {when}", "when" to RemindTimes.text(until)), t)
         }
     }
 

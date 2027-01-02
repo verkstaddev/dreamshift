@@ -15,6 +15,15 @@ enum IssueRules {
         return true
     }
 
+    /// The agent already gets the current notes. Only a local edit is an extra instruction.
+    static func handOffNote(opened: Issue?, current: Issue, notes: String) -> String? {
+        let draft = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !draft.isEmpty,
+              draft != (opened?.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+              draft != (current.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return notes
+    }
+
     static func previousFields(_ i: Issue, keys: Set<String>) -> [String: Any] {
         let values: [String: Any] = [
             "title": i.text, "notes": i.notes ?? "", "status": i.status, "priority": i.priority,
@@ -153,6 +162,10 @@ enum IssueRules {
 
     /// Whether a to-do shows on the To-dos tab at all: never the issues agents do, each task's own (web/issues.ts forPeople).
     static func forPeople(_ i: Issue) -> Bool { i.assignee != "agent" }
+    /// How many open to-dos a group shows, without the issues agents do (web/issues.ts groupOpenCount).
+    static func groupOpenCount(_ items: [Issue], _ id: String) -> Int {
+        items.filter { $0.group == id && forPeople($0) && !closed($0) }.count
+    }
 
     /// The filter, the same words as the task lists (web/issues.ts WHO): Mine (the default: what I do myself) or
     /// Everyone (the whole team's list with what nobody does yet). Shown only with several people. Kept on this device.
@@ -1373,11 +1386,13 @@ struct IssueEditor: View {
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .focused($titleFocus)
+                        .onChange(of: text) { _, v in text = UndoText.clip(v, 500) }
                     if let addError { Text(addError).font(.footnote).foregroundStyle(Palette.danger) }
                     TextField(tr("Add notes…"), text: $notes, axis: .vertical)
                         .font(.body)
                         .foregroundStyle(Palette.inkMuted)
                         .lineLimit(2...12)
+                        .onChange(of: notes) { _, v in notes = UndoText.clip(v, 20_000) }
                     properties
                     if due != nil { timing }
                     if pickDay {
@@ -1648,12 +1663,12 @@ struct IssueEditor: View {
         }
     }
 
-    /// Hands it to a new task and opens that task. Changed notes go along (the web does the same).
+    /// The editor opened with `issue`. The agent gets the latest notes from the server.
     private func handOff(_ i: Issue) async {
         busy = true
         defer { busy = false }
-        let changed = notes.trimmingCharacters(in: .whitespacesAndNewlines) != (i.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let id = await store.handIssueToAgent(i, note: changed ? notes : nil) else { return }
+        let note = IssueRules.handOffNote(opened: issue, current: i, notes: notes)
+        guard let id = await store.handIssueToAgent(i, note: note) else { return }
         dismiss()
         openTask(id)
     }

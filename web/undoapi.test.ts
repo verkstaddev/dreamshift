@@ -141,6 +141,38 @@ test("withUndo: a place updated by id (a rename) records no step here; the click
   assert.equal(history.size(), 0);
 });
 
+test("withUndo: a removed SSH environment is one step: Z adds it back, as the default again if it was", async () => {
+  history.clear();
+  calls.length = 0;
+  const places = withUndo({
+    ...raw,
+    addPlace: async (b: { id?: string; name: string; ssh?: string }) => (calls.push(`add ${b.id} ${b.name} ${b.ssh}`), { id: b.id }),
+    defaultPlace: async (id: string) => void calls.push(`default ${id}`),
+    removePlace: async (id: string, _was?: object) => void calls.push(`remove ${id}`),
+  });
+  const place = { id: "lab", name: "Lab", ssh: "me@lab" };
+  await places.removePlace("lab", { place, default: false });
+  assert.equal(history.size(), 1);
+  assert.deepEqual(await undoLast(), { ok: true, text: "Undone: Removed Lab" });
+  await places.removePlace("lab", { place, default: true });
+  assert.equal((await undoLast()).ok, true);
+  assert.equal(history.size(), 0);
+  assert.deepEqual(calls, ["remove lab", "add lab Lab me@lab", "remove lab", "add lab Lab me@lab", "default lab"]);
+});
+
+test("withUndo: a new order of an agent's accounts is one step: Z puts the order before back", async () => {
+  history.clear();
+  calls.length = 0;
+  const providers = withUndo({ ...raw, providerAccountOrder: async (id: string, order: string[], _was?: object) => void calls.push(`order ${id} ${order.join()}`) });
+  await providers.providerAccountOrder("codex", ["b", "a"], { name: "Codex", order: ["a", "b"] });
+  assert.equal(history.size(), 1);
+  assert.deepEqual(await undoLast(), { ok: true, text: "Undone: Changed the order of the Codex accounts" });
+  assert.deepEqual(calls, ["order codex b,a", "order codex a,b"]);
+  // Without the order before (Models › Use first) Z says why.
+  await providers.providerAccountOrder("codex", ["b", "a"]);
+  assert.match((await undoLast()).text, /^Can't undo: Changed the account order\. Change it again in Models\./);
+});
+
 test("withUndo: Z before the answer keeps the step for the next Z", async () => {
   history.clear();
   calls.length = 0;
@@ -183,7 +215,7 @@ test("Z keeps the chat of the computer's fix once it has an answer", async () =>
   evs = [{ kind: "user" }];
   await run();
   assert.equal((await undoLast()).ok, true);
-  assert.deepEqual(calls, ["remove f1", "stop f1", "delete f1"]);
+  assert.deepEqual(calls, ["remove f1", "undo-create f1"]);
 });
 
 test("Z on the setup chat just started deletes it", async () => {
@@ -196,7 +228,7 @@ test("Z on the setup chat just started deletes it", async () => {
   };
   await startChatWithUndo("Opened the setup chat", async () => ({ id: "s1" }), setupCalls, removeChat);
   assert.equal((await undoLast()).ok, true);
-  assert.deepEqual(calls, ["remove s1", "stop s1", "delete s1"]);
+  assert.deepEqual(calls, ["remove s1", "undo-create s1"]);
   // The setup chat that was already working (no new one) is never deleted.
   calls.length = 0;
   await startChatWithUndo("Opened the setup chat", async () => ({ id: "s0", reused: true }), setupCalls, removeChat);

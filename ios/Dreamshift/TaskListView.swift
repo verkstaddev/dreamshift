@@ -1547,7 +1547,7 @@ struct TaskListView: View {
                 } else if t.status == "archived" {
                     Button(tr("Unarchive")) { Haptics.selection(); Task { await store.run(t.id, "unarchive") } }.tint(Palette.swipeQuiet)
                 } else {
-                    Button(t.isStandingBot ? tr("Back to Bots") : t.isWorkflow ? tr("To Scheduled") : tr("Archive##verb")) { Haptics.selection(); Task { await store.run(t.id, "archive") } }.tint(Palette.swipe)
+                    Button(t.isStandingBot ? tr("Back to Bots") : t.isWorkflow ? tr("To Scheduled") : tr("Archive##verb")) { Haptics.selection(); Task { await store.archive(t) } }.tint(Palette.swipe)
                 }
             }
             // iPad: a right click (or a long press) on a row offers what the swipes do; a pointer cannot swipe.
@@ -1557,13 +1557,13 @@ struct TaskListView: View {
                 if !own {
                     EmptyView()
                 } else if t.isReminded {
-                    Button(tr("Unremind")) { Haptics.selection(); Task { await store.run(t.id, "unremind") } }.tint(Palette.swipeQuiet)
+                    Button(tr("Unremind")) { Haptics.selection(); Task { await store.unremind(t) } }.tint(Palette.swipeQuiet)
                 } else if t.status != "archived" {
                     Button(tr("Remind 1h")) {
                         Haptics.selection()
                         let until = remindIn(hours: 1)
                         Task { await store.run(t.id, "remind", body: ["until": until]) }
-                        store.show(tr("Reminder set · back {when}", ["when": RemindTime.text(until)]), undoTask: t.id)
+                        store.showReminder(tr("Reminder set · back {when}", ["when": RemindTime.text(until)]), before: t)
                     }.tint(Palette.swipeQuiet)
                 }
             }
@@ -1627,13 +1627,13 @@ struct TaskListView: View {
         if own {
             Button(tr("Rename"), systemImage: "pencil") { renameRow(t) }
             if t.isReminded {
-                Button(tr("Unremind"), systemImage: "bell.slash") { Task { await store.run(t.id, "unremind") } }
+                Button(tr("Unremind"), systemImage: "bell.slash") { Task { await store.unremind(t) } }
             } else if t.status != "archived" {
                 Menu {
                     ForEach(RemindTime.presets(), id: \.label) { pr in
                         Button(pr.label) {
                             Task { await store.run(t.id, "remind", body: ["until": pr.at]) }
-                            store.show(tr("Reminder set · back {when}", ["when": RemindTime.text(pr.at)]), undoTask: t.id)
+                            store.showReminder(tr("Reminder set · back {when}", ["when": RemindTime.text(pr.at)]), before: t)
                         }
                     }
                 } label: {
@@ -1645,7 +1645,7 @@ struct TaskListView: View {
             if t.status == "archived" {
                 Button(tr("Unarchive"), systemImage: "tray.and.arrow.up") { Task { await store.run(t.id, "unarchive") } }
             } else {
-                Button(t.isStandingBot ? tr("Back to Bots") : t.isWorkflow ? tr("To Scheduled") : tr("Archive##verb"), systemImage: "archivebox") { Task { await store.run(t.id, "archive") } }
+                Button(t.isStandingBot ? tr("Back to Bots") : t.isWorkflow ? tr("To Scheduled") : tr("Archive##verb"), systemImage: "archivebox") { Task { await store.archive(t) } }
             }
         }
         if own {

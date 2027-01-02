@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { DATA_DIR, broadcast } from './store.ts';
 import { clip } from '../shared/text/clip.ts';
 import { setAside } from './setaside.ts';
-import { findThread, markSent, readInbox, updateThread, type InboxThread } from './inbox.ts';
+import { answersUpTo, findThread, markSent, readInbox, updateThread, type InboxThread } from './inbox.ts';
 import { isMultiplayer, listPeople } from './people.ts';
 import { recipientsTooLong } from './inboxsync.ts';
 import { recipientsError } from '../kit/lib/inboxsync.mjs';
@@ -166,7 +166,7 @@ export async function createSend(person: string | null, input: Record<string, un
   const item: OutItem = {
     id: key,
     kind,
-    ...(thread ? { thread: thread.id } : {}),
+    ...(thread ? { thread: thread.id, upTo: answersUpTo(thread) } : {}),
     source,
     body,
     createdAt: now,
@@ -220,6 +220,7 @@ async function giveBack(person: string | null, item: OutItem, error?: string) {
   if (item.body.mode !== 'forward' && item.body.text?.trim() && t.draft?.state !== 'sending' && !newer) fields.draft = item.body.text;
   if (item.body.mode !== 'forward' && t.state === 'done' && !error) {
     fields.state = item.before?.state && item.before.state !== 'done' ? item.before.state : 'needs';
+    if (item.before?.unread) fields.unread = true;
     const until = item.before?.snoozeUntil;
     if (!t.snoozeUntil && until && until > clock()) fields.snoozeUntil = until;
   }

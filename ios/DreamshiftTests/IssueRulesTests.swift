@@ -19,6 +19,17 @@ final class IssueRulesTests: XCTestCase {
         XCTAssertTrue(closed)
     }
 
+    func testHandingOffAfterARefreshOnlyAddsANoteTypedHere() {
+        var opened = issue("1", "todo", nil)
+        opened.notes = "Monday"
+        var refreshed = opened
+        refreshed.notes = "Tuesday"
+        XCTAssertNil(IssueRules.handOffNote(opened: opened, current: refreshed, notes: "Monday"))
+        XCTAssertNil(IssueRules.handOffNote(opened: opened, current: refreshed, notes: " Tuesday "))
+        XCTAssertNil(IssueRules.handOffNote(opened: opened, current: refreshed, notes: " "))
+        XCTAssertEqual(IssueRules.handOffNote(opened: opened, current: refreshed, notes: "Use the PDF"), "Use the PDF")
+    }
+
     func testLaneOf() {
         XCTAssertEqual(IssueRules.lane(issue("a", "done", "me")), .done)
         XCTAssertEqual(IssueRules.lane(issue("b", "canceled", nil)), .done)
@@ -173,6 +184,7 @@ final class IssueRulesTests: XCTestCase {
             Issue(id: "m\(k)", key: "M\(k)", text: "m\(k)", status: r["status"] as! String, priority: 0, labels: [], group: r["group"] as? String,
                   assignee: r["assignee"] as? String, creator: "me", due: nil, order: 0, doneAt: mgNow - (r["doneAgoDays"] as! NSNumber).doubleValue * 86_400_000, at: 0, updatedAt: 0)
         }
+        for (id, n) in try XCTUnwrap(mg["open"] as? [String: Int]) { XCTAssertEqual(IssueRules.groupOpenCount(mgRows, id), n, "open in \(id)") }
         for c in try XCTUnwrap(mg["cases"] as? [[String: Any]]) {
             let window = (c["windowDays"] as? NSNumber).map { $0.doubleValue * 86_400_000 } ?? .infinity
             let made = c["made"] as? [String] ?? []

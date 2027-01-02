@@ -12,7 +12,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Collections
 
-/** The toast's Undo of a chat's own change (pin, side chat): a failed one says "Can't undo: …" (the web's Z, the
+/** The toast's Undo of a chat's own change (pin, side chat, reminder): a failed one says "Can't undo: …" (the web's Z, the
  *  iPhone's Store.undoable), never the plain error or nothing. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -108,6 +108,45 @@ class StoreUndoTest {
         store.toast.value!!.undo!!()
         waitFor("the toast says why") { store.toast.value?.text?.startsWith("Can't undo") == true }
         assertEquals("Can't undo: Pinned. The chat is gone already.", store.toast.value!!.text)
+    }
+
+    @Test fun undoOfAReminderPutsTheOneBeforeBack() {
+        val at = System.currentTimeMillis() + 3_600_000
+        val json = mapOf("Content-Type" to "application/json")
+        val asked = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+        val s = LocalHttpStub { req ->
+            if (req.method == "POST" && req.path.startsWith("/api/tasks/")) asked.add(req.path to String(req.body))
+            when {
+                req.method == "POST" -> LocalHttpStub.Action.Reply(200, json, "{}")
+                req.path.startsWith("/api/tasks") -> LocalHttpStub.Action.Reply(200, json, """[{"id":"t1","title":"Plan the trip","status":"input","pending":"done","remindAt":$at,"remindThen":{"reply":"Check the ticket"}},{"id":"t2","title":"Book the hotel","status":"input"}]""")
+                else -> LocalHttpStub.Action.Reply(404, json, "{}")
+            }
+        }
+        server = s
+        val store = Store(RuntimeEnvironment.getApplication()).also { it.pairing.value = Pairing("127.0.0.1", s.port, "b".repeat(32)) }
+        store.refresh()
+        waitFor("the list") { store.tasks.value.size == 2 }
+        fun undoOf(change: () -> Unit): Pair<String, String> {
+            store.toast.value = null
+            change()
+            waitFor("the toast") { store.toast.value?.undo != null }
+            asked.clear()
+            store.toast.value!!.undo!!()
+            waitFor("the Undo") { asked.isNotEmpty() }
+            return asked.first()
+        }
+        // Moved, and removed: the old time and its follow-up come back, and no turn starts.
+        for (change in listOf({ store.remind("t1", at + 3_600_000) }, { store.unremind("t1") })) {
+            val (path, body) = undoOf(change)
+            assertEquals("/api/tasks/t1/restore", path)
+            val sent = org.json.JSONObject(body)
+            assertEquals(at, sent.getLong("remindAt"))
+            assertEquals("Check the ticket", sent.getJSONObject("remindThen").getString("reply"))
+            assertEquals("done", sent.getString("pending"))
+            assertEquals(false, sent.getBoolean("resume"))
+        }
+        // None before: the new one goes.
+        assertEquals("/api/tasks/t2/unremind", undoOf { store.remind("t2", at) }.first)
     }
 
     @Test fun whyACancelledUndoSaysCancelled() {

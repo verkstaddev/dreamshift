@@ -324,6 +324,9 @@ object IssueRules {
     /** Whether a to-do shows on the To-dos tab at all: never the issues agents do (web/issues.ts forPeople). */
     fun forPeople(i: Issue) = i.assignee != "agent"
 
+    /** How many open to-dos a group shows, without the issues agents do (web/issues.ts groupOpenCount). */
+    fun groupOpenCount(items: List<Issue>, id: String) = items.count { it.group == id && forPeople(it) && !closed(it) }
+
     /** The filter, the same words as the task lists (web/issues.ts WHO): Mine (the default: what I do myself) or
      *  Everyone (the whole team's list with what nobody does yet). Shown only with several people (`whoShown`). */
     enum class Who(private val en: String) {
@@ -395,6 +398,12 @@ object IssueRules {
     fun changedFields(opened: Map<String, Any?>, current: Issue, fields: Map<String, Any?>): Map<String, Any?> {
         val previous = previousFields(current, fields.keys)
         return fields.filter { (key, value) -> opened[key] != value && previous[key] != value }
+    }
+
+    /** The agent already gets the current notes. Only a local edit is an extra instruction. */
+    fun handOffNote(opened: Map<String, Any?>, current: Issue, notes: String): String? {
+        val draft = notes.trim()
+        return notes.takeIf { draft.isNotEmpty() && draft != (opened["notes"] as? String)?.trim() && draft != current.notes.orEmpty().trim() }
     }
 
     /** Only undo fields that changed. Clearing a due date also removes its reminders. */

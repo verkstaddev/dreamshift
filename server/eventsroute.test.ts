@@ -127,14 +127,17 @@ test('the phone listener answers `since` (mobile.ts uses the shared handler)', a
   say(task.id, 'one more');
   const d = await get(`folded=1&limit=300&since=${page.version}`);
   assert.deepEqual([d.events?.map((e) => e.text), d.removed], [['one more'], []]);
-  // The apps send `item=1` (phoneitems.ts): a delta comes in the same item-only shape as their page.
-  const itemPage = await get('folded=1&limit=300&item=1');
-  const changed = store.addEvent(task.id, { kind: 'user', text: 'from the person', by: 'person', mode: 'continue' });
-  const di = await get(`folded=1&limit=300&item=1&since=${itemPage.version}`);
-  const row = di.events?.find((e) => e.id === changed.id) as (Ev & { item?: { text?: string } }) | undefined;
-  assert.ok(row?.item, 'the typed item');
-  assert.equal(row?.text, undefined, 'the text only once, in the item');
-  assert.equal(row?.item?.text, 'from the person');
+  // The apps send `item=2` (`item=1` the builds before it; phoneitems.ts): a delta comes in the same item-only shape
+  // as their page.
+  for (const shape of ['2', '1']) {
+    const itemPage = await get(`folded=1&limit=300&item=${shape}`);
+    const changed = store.addEvent(task.id, { kind: 'user', text: `from the person ${shape}`, by: 'person', mode: 'continue' });
+    const di = await get(`folded=1&limit=300&item=${shape}&since=${itemPage.version}`);
+    const row = di.events?.find((e) => e.id === changed.id) as (Ev & { item?: { text?: string } }) | undefined;
+    assert.ok(row?.item, `item=${shape}: the typed item`);
+    assert.equal(row?.text, undefined, `item=${shape}: the text only once, in the item`);
+    assert.equal(row?.item?.text, `from the person ${shape}`);
+  }
 });
 
 test.after(() => {

@@ -4,7 +4,7 @@
 // A string on a line with `i18n-ignore` (or right below such a line) is skipped: names, code, key caps.
 import { parseAst } from 'vite';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,7 +37,7 @@ function children(n) {
 }
 const calleeName = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && c.property?.type === 'Identifier' ? c.property.name : '');
 // Calls whose string arguments the person reads (toasts, confirms, errors).
-const UI_CALLS = new Set(['flash', 'flashNote', 'current', 'setToast', 'record', 'recordCant', 'undoable', 'cant', 'toast', 'notify', 'confirm', 'alert', 'prompt', 'setError', 'setErr', 'setMsg', 'setMessage', 'setStatus', 'setNote', 'setHint', 'say', 'showToast', 'fail', 'setFlash', 'setInfo', 'setWarn', 'setProblem']);
+const UI_CALLS = new Set(['flash', 'flashNote', 'current', 'setToast', 'record', 'recordSent', 'recordCant', 'undoable', 'cant', 'toast', 'notify', 'confirm', 'alert', 'prompt', 'setError', 'setErr', 'setMsg', 'setMessage', 'setStatus', 'setNote', 'setHint', 'say', 'showToast', 'fail', 'setFlash', 'setInfo', 'setWarn', 'setProblem']);
 // Object properties that hold UI text (command lists, menus, steps).
 const PROPS = new Set(['label', 'title', 'text', 'hint', 'desc', 'description', 'placeholder', 'sub', 'help', 'tip', 'body', 'empty', 'heading', 'summary', 'detail', 'blurb', 'caption', 'subtitle', 'question', 'confirm', 'cta', 'button', 'action', 'lead', 'what', 'why', 'how', 'note', 'message', 'msg', 'name']);
 const PASS = new Set(['ConditionalExpression', 'LogicalExpression', 'ParenthesizedExpression', 'TemplateLiteral', 'TSAsExpression', 'TSNonNullExpression']);
@@ -111,9 +111,17 @@ export function webFiles() {
     .map((f) => join('web', f));
 }
 
+function readSource(file) {
+  try {
+    return readFileSync(resolve(root, file), 'utf8');
+  } catch (e) {
+    throw new Error(`cannot read ${file}: ${e.message}`);
+  }
+}
+
 export function scanWeb(files) {
   const list = files?.length ? files : webFiles();
-  return list.flatMap((f) => scanSource(f, readFileSync(join(root, f), 'utf8')));
+  return list.flatMap((f) => scanSource(f, readSource(f)));
 }
 
 // Every literal key passed to t()/tr()/tNodes()/plural() (translate(lang, key): the second argument; plural(one,
@@ -122,8 +130,9 @@ export function keysUsed(files) {
   const list = files?.length ? files : webFiles();
   const out = [];
   for (const file of list) {
+    const src = readSource(file);
     let ast;
-    try { ast = parseAst(readFileSync(join(root, file), 'utf8'), { lang: 'tsx' }); } catch { continue; }
+    try { ast = parseAst(src, { lang: 'tsx' }); } catch (e) { throw new Error(`parse error in ${file}: ${e.message}`); }
     const visit = (n) => {
       if (n.type === 'CallExpression') {
         const name = calleeName(n.callee);
@@ -148,25 +157,30 @@ export function keysUsed(files) {
   return out;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const args = process.argv.slice(2);
   const json = args.includes('--json');
   const files = args.filter((a) => !a.startsWith('--'));
-  if (args.includes('--missing')) {
-    const { DE } = await import('../web/i18n/de.ts');
-    const miss = [...new Map(keysUsed(files).filter((k) => !(k.key in DE)).map((k) => [k.key, k])).values()];
-    for (const m of miss) console.log(`${m.file}  ${JSON.stringify(m.key)}`);
-    console.error(`${miss.length} keys without German`);
-    process.exit(miss.length ? 1 : 0);
+  try {
+    if (args.includes('--missing')) {
+      const { DE } = await import('../web/i18n/de.ts');
+      const miss = [...new Map(keysUsed(files).filter((k) => !(k.key in DE)).map((k) => [k.key, k])).values()];
+      for (const m of miss) console.log(`${m.file}  ${JSON.stringify(m.key)}`);
+      console.error(`${miss.length} keys without German`);
+      process.exit(miss.length ? 1 : 0);
+    }
+    const hits = scanWeb(files);
+    if (json) console.log(JSON.stringify(hits, null, 1));
+    else {
+      for (const h of hits) console.log(`${h.file}:${h.line}  ${h.text}`);
+      const per = {};
+      for (const h of hits) per[h.file] = (per[h.file] ?? 0) + 1;
+      console.error(Object.entries(per).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${n}\t${f}`).join('\n'));
+      console.error(`${hits.length} untranslated`);
+    }
+    process.exit(hits.length ? 1 : 0);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
   }
-  const hits = scanWeb(files);
-  if (json) console.log(JSON.stringify(hits, null, 1));
-  else {
-    for (const h of hits) console.log(`${h.file}:${h.line}  ${h.text}`);
-    const per = {};
-    for (const h of hits) per[h.file] = (per[h.file] ?? 0) + 1;
-    console.error(Object.entries(per).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${n}\t${f}`).join('\n'));
-    console.error(`${hits.length} untranslated`);
-  }
-  process.exit(hits.length ? 1 : 0);
 }
