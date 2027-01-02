@@ -63,6 +63,14 @@ test("chatPath: paths of the folder, with lines; not commands, URLs or words", (
   assert.equal(chatPath("a/b", cwd), null);
 });
 
+test("chatPath: root-level known names and dotfiles are files, not bare words", () => {
+  const cwd = "/home/u/proj";
+  for (const name of ["Makefile", "Dockerfile", "LICENSE", "README", "Procfile", "Gemfile", ".gitignore"]) {
+    assert.deepEqual(chatPath(name, cwd), { path: name }, name);
+  }
+  assert.equal(chatPath("notes", cwd), null);
+});
+
 test("chatPath: route folders and files of Next.js, SvelteKit, Remix and TanStack Router are paths", () => {
   const cwd = "/home/u/proj";
   assert.deepEqual(chatPath("app/(marketing)/about/page.tsx", cwd), { path: "app/(marketing)/about/page.tsx" });

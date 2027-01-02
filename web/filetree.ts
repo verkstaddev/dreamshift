@@ -107,8 +107,10 @@ export function chatPath(text: string, cwd: string, opts: { spaces?: boolean; ur
   if (!p || parts.some((x) => !x || x === "..") || p.startsWith("$") || (!opts.url && parts.some(unfit))) return null;
   // A file name with an extension ("App.tsx", "README.md"), or a known name without one; a bare word stays code.
   const last = parts[parts.length - 1];
-  const named = /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(last) || /^\.[A-Za-z0-9][\w.-]*$/.test(last) || /^(Makefile|Dockerfile|LICENSE|README|Procfile|Gemfile)$/.test(last);
-  if (!named || (parts.length === 1 && !line && !/\.[a-z][a-z0-9]{0,4}$/i.test(last))) return null;
+  const known = /^(Makefile|Dockerfile|LICENSE|README|Procfile|Gemfile)$/.test(last);
+  const dotfile = /^\.[A-Za-z0-9][\w.-]*$/.test(last);
+  const named = /^[^.].*\.[A-Za-z0-9]{1,10}$/.test(last) || dotfile || known;
+  if (!named || (parts.length === 1 && !line && !known && !dotfile && !/\.[a-z][a-z0-9]{0,4}$/i.test(last))) return null;
   // "1.5" or "v2.0" alone is a number, not a file.
   if (parts.length === 1 && /^v?\d+(\.\d+)+$/.test(last)) return null;
   return line ? { path: p, line } : { path: p };
