@@ -4,6 +4,8 @@
     { "in": "LIN-39: rebase, merge and deploy", "title": "rebase, merge and deploy", "key": "LIN-39" },
     { "in": "[ENG-7] Fix login", "title": "Fix login", "key": "ENG-7" },
     { "in": "LIN-4 – new onboarding", "title": "new onboarding", "key": "LIN-4" },
+    { "in": "A-1: fix login", "title": "fix login", "key": "A-1" },
+    { "in": "Fix login (Q-12)", "title": "Fix login", "key": "Q-12" },
     { "in": "LIN-531 call tests without caller history", "title": "call tests without caller history", "key": "LIN-531" },
     { "in": "Fix login (LIN-12)", "title": "Fix login", "key": "LIN-12" },
     { "in": "Fix login [LIN-12]", "title": "Fix login", "key": "LIN-12" },

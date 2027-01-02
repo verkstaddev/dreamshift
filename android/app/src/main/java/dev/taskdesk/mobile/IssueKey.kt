@@ -6,7 +6,7 @@ package dev.taskdesk.mobile
  * every case of web/issuekey.cases.json.
  */
 object IssueKey {
-    private const val KEY = "[A-Z][A-Z0-9]{1,6}-[0-9]{1,6}"
+    private const val KEY = "[A-Z][A-Z0-9]{0,6}-[0-9]{1,6}"
     // JavaScript's `\s` is JsSpace (a no-break space too, as on the web and the iPhone); `\z` is the end of the title
     // only, as JavaScript's `$` (Java's `$` also matches before a last line break).
     private val LEAD = Regex("^[${JsSpace.CLASS}]*(?:\\[($KEY)\\][${JsSpace.CLASS}]*[:–—-]?|($KEY)[${JsSpace.CLASS}]*[:–—-]?)[${JsSpace.CLASS}]+(?=[^${JsSpace.CLASS}])")
