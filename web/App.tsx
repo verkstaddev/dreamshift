@@ -8689,8 +8689,12 @@ export function App() {
       const t = tasksRef.current.find((x) => x.id === id.slice("pr-task:".length));
       if (!t) return;
       setCreating(false);
+      setBotsBoard(false);
+      leaveForTask();
+      leaveListPage();
       setTab(viewFor(t, isMultiplayer() ? myId() : null, Date.now()));
       setSelected(t.id);
+      setPhoneChat(true);
       return;
     }
     if (!id.startsWith("setting:")) return runCmd(id);

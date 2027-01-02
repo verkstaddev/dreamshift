@@ -48,6 +48,20 @@ test("palette: the sidebar row commands do not reuse a side pane id", () => {
   assert.ok(literal.includes("side-todos"));
 });
 
+// The palette closes itself before it runs the pick. A task found by its pull request must also leave a list page
+// (To-dos, Later, Scheduled, the Inbox, a project) and full-screen Settings, which draw over the chat.
+test("palette: a task found by its pull request opens from a list page or Settings", () => {
+  const src = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+  const start = src.indexOf('if (id.startsWith("pr-task:")) {');
+  const end = src.indexOf('if (!id.startsWith("setting:"))', start);
+  assert.ok(start > 0 && end > start, "pr-task branch in runPalette");
+  const branch = src.slice(start, end);
+  assert.match(branch, /setBotsBoard\(false\)/, "the Bots board gives way to the task");
+  assert.match(branch, /leaveForTask\(\)/, "Settings gives way to the task");
+  assert.match(branch, /leaveListPage\(\)/, "a list page gives way to the task");
+  assert.match(branch, /setPhoneChat\(true\)/, "the phone opens the chat");
+});
+
 // Server messages and the docs send people to "⌘K → <command>". The palette finds a command only when every typed word is in
 // its label, group or hint (`score` in dialogs.tsx), so a renamed command leaves those texts pointing at nothing: the errors
 // said "⌘K → Change the model of this task" long after that command became "Model…".
