@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { claudeFlatId, extractAgentOrders, orderFlatItems, type FlatSortable } from './flatorder.ts';
 
 const item = (id: string, baseId: string, defaultRank: number, ready = true, room: number | null = 50): FlatSortable => ({
@@ -45,6 +46,16 @@ test('orderFlatItems sorts ready items by most room left in room mode, keeping n
   ];
   const out = orderFlatItems(items, ['claude:c1', 'codex-2', 'codex-3', 'openrouter'], 'room');
   assert.deepEqual(out.map((x) => x.id), ['codex-2', 'openrouter', 'claude:c1', 'codex-3']);
+});
+
+test('the flat provider list is the offset parent its drag slots and pointer coordinates use', () => {
+  // FlatProviderList reads each row's offsetLeft/offsetTop and the pointer relative to the list box. If the list is
+  // not positioned, those offsets come from an outer ancestor while the pointer is list-relative, so a drag lands
+  // on the wrong row. Keep .mflat-list positioned like .msubs (SubChips).
+  const css = readFileSync(new URL('./css/provider-cards.css', import.meta.url), 'utf8');
+  const rule = css.split('\n').find((line) => /^\.mflat-list\s*\{/.test(line));
+  assert.ok(rule, '.mflat-list rule');
+  assert.match(rule, /position:\s*relative/);
 });
 
 test('extractAgentOrders derives Claude accountOrder and per-agent providerAccountOrder from flat ids', () => {
