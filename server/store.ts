@@ -774,13 +774,34 @@ function newId(): string {
 // after the task moved on to a new session). Newest last, at most 20 000.
 const OWN_SESSIONS = path.join(DATA_DIR, 'own-sessions.json');
 let ownSessions: string[] | null = null;
+// New ids seen while the file could not be read: kept in memory, never written over the old list; they join it once
+// the file reads again.
+const pendingOwnSessions: string[] = [];
+function saveOwnSessions() {
+  if (!ownSessions) return;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    writeFileAtomic(OWN_SESSIONS, JSON.stringify(ownSessions));
+  } catch {}
+}
 export function ownSessionIds(): Set<string> {
   if (!ownSessions) {
     try {
       const raw = JSON.parse(fs.readFileSync(OWN_SESSIONS, 'utf8'));
-      ownSessions = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-      ownSessions = [];
+      const loaded = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+      ownSessions = [...new Set([...loaded, ...pendingOwnSessions])].slice(-20_000);
+      pendingOwnSessions.length = 0;
+      if (ownSessions.length) saveOwnSessions();
+    } catch (e) {
+      // A missing file or one that is not JSON is empty; any other read error (EMFILE, EACCES, EIO) must not be
+      // cached as empty, or the next write would overwrite the real list with one id.
+      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT' || e instanceof SyntaxError) {
+        ownSessions = pendingOwnSessions.slice(-20_000);
+        pendingOwnSessions.length = 0;
+        if (ownSessions.length) saveOwnSessions();
+      } else {
+        return new Set(pendingOwnSessions);
+      }
     }
   }
   return new Set(ownSessions);
@@ -788,11 +809,12 @@ export function ownSessionIds(): Set<string> {
 function rememberOwnSession(id: string) {
   const known = ownSessionIds();
   if (known.has(id)) return;
-  ownSessions = [...ownSessions!, id].slice(-20_000);
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    writeFileAtomic(OWN_SESSIONS, JSON.stringify(ownSessions));
-  } catch {}
+  if (!ownSessions) {
+    pendingOwnSessions.push(id);
+    return;
+  }
+  ownSessions = [...ownSessions, id].slice(-20_000);
+  saveOwnSessions();
 }
 
 export type Undo = {
