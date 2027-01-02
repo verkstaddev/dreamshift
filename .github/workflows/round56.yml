@@ -1,0 +1,77 @@
+name: round56
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create fix/sendlater-sunday-presets from upstream base
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          BASE=b0c446017f6ee64316285c33c8a45e561c4dff29
+          git cat-file -e "$BASE^{commit}" || { echo "::error::base commit missing"; exit 1; }
+          git checkout -q -B fix/sendlater-sunday-presets "$BASE"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('web/sendlater.ts')
+          s = p.read_text()
+          old = '''/** Send later's presets: tomorrow 8:00 and Monday 8:00 in the person's zone, and in 1 hour. The labels
+           *  are English keys, translated where shown. */
+          export function sendLaterPresets(nowMs: number, tz: string): { id: string; label: string; at: number }[] {
+            const p = partsIn(nowMs, tz);
+            const tomorrow = zonedTime(p.y, p.mo, p.d + 1, 8, 0, tz);
+            // The next Monday, never today (a Monday before 8:00 still means next week's: "Tomorrow 8:00" is the near one).
+            const toMonday = ((1 - p.wd + 7) % 7) || 7;
+            const monday = zonedTime(p.y, p.mo, p.d + toMonday, 8, 0, tz);
+            return [
+              { id: "tomorrow", label: "Tomorrow 8:00", at: tomorrow }, // i18n-ignore: translated where shown
+              { id: "monday", label: "Monday 8:00", at: monday }, // i18n-ignore: translated where shown
+              { id: "hour", label: "In 1 hour", at: nowMs + HOUR }, // i18n-ignore: translated where shown
+            ];
+          }'''
+          new = '''/** Send later's presets: tomorrow 8:00 and Monday 8:00 in the person's zone, and in 1 hour. The labels
+           *  are English keys, translated where shown. On a Sunday tomorrow is Monday, so the Monday preset is left out. */
+          export function sendLaterPresets(nowMs: number, tz: string): { id: string; label: string; at: number }[] {
+            const p = partsIn(nowMs, tz);
+            const tomorrow = zonedTime(p.y, p.mo, p.d + 1, 8, 0, tz);
+            // The next Monday, never today (a Monday before 8:00 still means next week's: "Tomorrow 8:00" is the near one).
+            const toMonday = ((1 - p.wd + 7) % 7) || 7;
+            const monday = zonedTime(p.y, p.mo, p.d + toMonday, 8, 0, tz);
+            const all = [
+              { id: "tomorrow", label: "Tomorrow 8:00", at: tomorrow }, // i18n-ignore: translated where shown
+              { id: "monday", label: "Monday 8:00", at: monday }, // i18n-ignore: translated where shown
+              { id: "hour", label: "In 1 hour", at: nowMs + HOUR }, // i18n-ignore: translated where shown
+            ];
+            return all.filter((preset, i) => all.findIndex((other) => other.at === preset.at) === i);
+          }'''
+          assert old in s
+          p.write_text(s.replace(old, new))
+          p = Path('web/sendlater.test.ts')
+          s = p.read_text()
+          old = '''test("a Monday asks for next Monday; across a clock change the time stays 8:00", () => {'''
+          new = '''test("on a Sunday tomorrow is Monday, so the Monday preset appears once; Monday before 8:00 still asks for next week", () => {
+            const sunday = zonedTime(2026, 12, 13, 18, 0, "Europe/Berlin");
+            const presets = sendLaterPresets(sunday, "Europe/Berlin");
+            assert.deepEqual(presets.map((p) => p.id), ["tomorrow", "hour"], "no second Monday 8:00");
+            assert.equal(presets[0].at, Date.UTC(2026, 11, 14, 7, 0), "tomorrow (Monday) 8:00 in Berlin");
+            const mondayEarly = zonedTime(2026, 12, 14, 7, 0, "Europe/Berlin");
+            const early = sendLaterPresets(mondayEarly, "Europe/Berlin");
+            assert.deepEqual(early.map((p) => p.id), ["tomorrow", "monday", "hour"]);
+            assert.equal(early[1].at, Date.UTC(2026, 11, 21, 7, 0), "Monday 8:00 still means next week");
+          });
+
+          test("a Monday asks for next Monday; across a clock change the time stays 8:00", () => {'''
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          git add web/sendlater.ts web/sendlater.test.ts
+          git diff --cached --check
+          git commit -q -m "Send later: on a Sunday offer Monday 8:00 only once"
+          git push -q --force origin HEAD:refs/heads/fix/sendlater-sunday-presets
+          echo "PUSHED fix/sendlater-sunday-presets $(git rev-parse HEAD)"
