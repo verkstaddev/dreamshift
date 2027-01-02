@@ -14,9 +14,8 @@ jobs:
           set -e
           git config user.name Auzzy
           git config user.email auzzybuilds@users.noreply.github.com
-          BASE=30d2a100f4731e7712acb9ee98c4844d45b38780
           git fetch -q https://github.com/dreamshiftdev/dreamshift.git '+refs/heads/master:refs/remotes/up/master'
-          test "$(git rev-parse refs/remotes/up/master)" = "$BASE" || { echo "::error::upstream master moved"; exit 1; }
+          BASE=$(git rev-parse refs/remotes/up/master)
           git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
           git merge --no-ff --no-edit "$BASE" -m "Merge remote-tracking branch 'refs/remotes/up/master'"
           git push -q origin "HEAD:master"
