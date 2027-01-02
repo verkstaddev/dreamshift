@@ -1,12 +1,12 @@
 # Fix branch queue
 
-Updated: round 53, 2027-01-02.
+Updated: round 54, 2027-01-02.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (17):
+Ordered fix branches (19):
 1. `fix/suite-load-races` - queued
 2. `fix/gate-job-timezone` - #4463
 3. `fix/codex-stop-hang` - #7802
@@ -24,6 +24,10 @@ Ordered fix branches (17):
 15. `fix/download-profile-root-boundary` - queued
 16. `fix/instructions-cut-emoji` - queued
 17. `fix/teammate-note-ownerless` - queued
+18. `fix/framecheck-csp-ancestors` - #9348
+19. `fix/discord-table-urls` - #9349
+
+Master test fixes (round 54): `server/channels.test.ts` disables the real agent CLI; `server/discord.test.ts` waits for the forwarded message delivery before the away catch-up test.
 
 Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311).
 Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226), `fix/acp-version-prerelease` (#9218, PR #9223), `fix/wsl-local-caller-error` (#8807, PR #9076), `fix/reminder-unicode-digits` (#7682, PR #9208), `fix/undo-done-date` (#8924, PR #9229), `fix/backup-restore-example` (#7692, PR #9073), `fix/devserver-stopped-port` (#9126, PR #9306), `fix/nonlatin-layout-shortcuts` (#9200, PR #9211).

@@ -12,6 +12,8 @@ fs.mkdirSync(path.join(data, 'events'), { recursive: true });
 process.env.TASKDESK_DATA = data;
 process.env.HOME = dir;
 process.env.TASKDESK_MOBILE = '0';
+// A message that reaches the chat starts no real agent: its turn must not write into the next test.
+process.env.TASKDESK_CLAUDE = path.join(dir, 'no-claude');
 
 const store = await import('./store.ts');
 const ch = await import('./channels.ts');

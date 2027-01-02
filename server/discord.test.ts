@@ -83,6 +83,7 @@ process.env.TASKDESK_DISCORD_GATEWAY = `ws://127.0.0.1:${port}`;
 
 const dc = await import('./discord.ts');
 const { readChat } = await import('./chatlog.ts');
+const store = await import('./store.ts');
 
 after(() => {
   dc.discordUnlink(null);
@@ -230,6 +231,8 @@ test('a forwarded message reaches the agent with its text and files (#9173)', as
   dm(ADA, '', { message_reference: { type: 1 }, message_snapshots: [{ message: { content: 'The build failed', attachments } }] });
   await until('the forward is in the chat', () => readChat(null).some((e) => e.text === 'Forwarded: The build failed'), 3000);
   await until('its files are read too', () => posted().some((c) => /could not load a file/.test((c.body as { content: string }).content)), 3000);
+  // Wait for the delivery to end: its queued message comes before the next test's catch-up.
+  await until('the forward reached the task', () => store.listTasks().some((t) => store.getEvents(t.id).some((e) => e.kind === 'user' && e.text.includes('Forwarded: The build failed'))), 3000);
 });
 
 test('direct messages sent while Dreamshift was away run on the next session, in order and once', async () => {
