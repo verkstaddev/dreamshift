@@ -1,0 +1,142 @@
+diff --git a/web/App.tsx b/web/App.tsx
+index e3ed4387c..247381714 100644
+--- a/web/App.tsx
++++ b/web/App.tsx
+@@ -194,7 +194,7 @@ import { setTasks, useSharedList, useTaskList } from "./taskstore.ts";
+ import { isEndedBot, TaskRow, WORKING_HEAD, type RowActions } from "./TaskRow.tsx";
+ import { useStableHandlers } from "./stable.ts";
+ import { doneInInbox, stepFromLeft, upNext } from "./inbox.ts";
+-import { stepSidebar } from "./sidebarnav.ts";
++import { sidebarRevealKey, stepSidebar } from "./sidebarnav.ts";
+ 
+ /**
+  * The desktop app's Update Now (electron/main.cjs `update:now`). Mac: brings the Mac's Dreamshift copy to the newest
+@@ -3923,14 +3923,28 @@ export function App() {
+     setSelected(next?.id ?? null);
+   }, [visibleRows, selected, rowSel, tasksAll, loaded, selectedStarting, selectedDeleting, creating]);
+ 
+-  // Keep the selected row in view: after a reload (it may be far down the list) and when j/k or the arrow keys
+-  // move the selection past the visible part of the list (in the main list or an open bottom drawer).
++  // Keep the selected row in view: after a reload (it may be far down the list), when j/k or the arrow keys move the
++  // selection past the visible part of the list (in the main list or an open bottom drawer), and when the list layout
++  // changes without changing the selected chat (a search or filter clears, the sort or grouping changes, a folder
++  // opens or closes).
++  const revealKey = sidebarRevealKey({
++    tab,
++    drawers,
++    query,
++    who,
++    sort: botsMode ? `bots:${botSort}` : `chats:${sidebarSort.sort}:${projSide.sort}`,
++    folders: [...collapsedProjects],
++    botFolders: shutBotProjects,
++    projects: projSide.projects.map((p) => p.id),
++    bots: botsMode,
++    phone,
++  });
+   useEffect(() => {
+     if (loaded)
+       document
+         .querySelector(".side-list .srow.sel, .side-drawers .side-drawer.open .srow.sel")
+         ?.scrollIntoView({ block: "nearest" });
+-  }, [loaded, selected, tab, drawers]);
++  }, [loaded, selected, revealKey]);
+ 
+   // v0.6.0 brand & rebrand reveal state (web/brand.ts): existing users start as Taskdesk and switch after the reveal.
+   const brandReady = startKnown || brandOverride !== null;
+ diff --git a/web/sidebarnav.ts b/web/sidebarnav.ts
+index a76ad8cf3..e0be75c38 100644
+--- a/web/sidebarnav.ts
++++ b/web/sidebarnav.ts
+@@ -10,6 +10,38 @@ export interface SidebarNavState<T extends { id: string }> {
+   mainFilter?: (t: T) => boolean;
+ }
+ 
++/** The sidebar list state that can move the selected row without changing which chat is selected: search text,
++ *  person filter, sort, folded folders, open drawers and the phone layout. */
++export interface SidebarRevealState {
++  tab: string;
++  drawers: readonly string[];
++  query: string;
++  who: string;
++  sort: string;
++  folders: readonly string[];
++  botFolders: readonly string[];
++  projects: readonly string[];
++  bots: boolean;
++  phone: boolean;
++}
++
++/** A key for the sidebar reveal effect: a new key means the selected row may have moved without a new selection. */
++export function sidebarRevealKey(s: SidebarRevealState): string {
++  const sorted = (list: readonly string[]) => [...list].sort().join(",");
++  return JSON.stringify([
++    s.tab,
++    sorted(s.drawers),
++    s.query.trim(),
++    s.who,
++    s.sort,
++    sorted(s.folders),
++    sorted(s.botFolders),
++    sorted(s.projects),
++    s.bots,
++    s.phone,
++  ]);
++}
++
+ /**
+  * Pick the next row for j/k or ArrowDown/ArrowUp.
+  * When the selected chat is only in an open bottom drawer (Later, Scheduled, Archived, Ended Bots),
+ diff --git a/web/sidebarscroll.test.ts b/web/sidebarscroll.test.ts
+new file mode 100644
+index 000000000..73b63f56a
+--- /dev/null
++++ b/web/sidebarscroll.test.ts
+@@ -0,0 +1,48 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import * as nav from "./sidebarnav.ts";
++
++const base = {
++  tab: "input",
++  drawers: [] as string[],
++  query: "",
++  who: "mine",
++  sort: "chats:list:list",
++  folders: [] as string[],
++  botFolders: [] as string[],
++  projects: ["p1"],
++  bots: false,
++  phone: false,
++};
++
++test("sidebar layout changes get a new reveal key even when the selected chat stays the same", () => {
++  assert.equal(typeof nav.sidebarRevealKey, "function");
++  const key = nav.sidebarRevealKey;
++  const k = key(base);
++  assert.equal(key({ ...base }), k);
++  assert.equal(key({ ...base, folders: [] }), k);
++  // Clearing a search, changing the person filter or sort, folding a folder or opening a drawer moves rows.
++  assert.notEqual(key({ ...base, query: "fix" }), k);
++  assert.notEqual(key({ ...base, who: "all" }), k);
++  assert.notEqual(key({ ...base, sort: "chats:folders:list" }), k);
++  assert.notEqual(key({ ...base, folders: ["p2"] }), k);
++  assert.notEqual(key({ ...base, botFolders: ["b1"] }), k);
++  assert.notEqual(key({ ...base, drawers: ["archived"] }), k);
++  assert.notEqual(key({ ...base, projects: ["p1", "p2"] }), k);
++  // Folder order does not matter: the same set of folded folders is the same layout.
++  assert.equal(key({ ...base, folders: ["a", "b"] }), key({ ...base, folders: ["b", "a"] }));
++});
++
++test("the sidebar reveal effect follows the layout key, not only the selected id", () => {
++  const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
++  const start = app.indexOf("Keep the selected row in view");
++  assert.ok(start > 0, "reveal effect comment");
++  const end = app.indexOf("}, [loaded, selected, revealKey]);", start);
++  assert.ok(end > start, "reveal effect uses the layout key");
++  const block = app.slice(start, end + 32);
++  assert.match(block, /const revealKey = sidebarRevealKey\(\{/);
++  assert.match(block, /query,/);
++  assert.match(block, /who,/);
++  assert.match(block, /folders: \[\.\.\.collapsedProjects\],/);
++});

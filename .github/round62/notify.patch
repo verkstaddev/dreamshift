@@ -1,0 +1,102 @@
+diff --git a/web/notify.test.ts b/web/notify.test.ts
+index 18afb7121..23f5a3845 100644
+--- a/web/notify.test.ts
++++ b/web/notify.test.ts
+@@ -37,6 +37,35 @@ test('a notification about a chat opens it on a click (Needs you and a teammate\
+   }
+ });
+ 
++test('opening a task closes the tab\'s own system notification for it too, not only Web Push ones', async () => {
++  const g = globalThis as Record<string, unknown>;
++  const saved = { Notification: g.Notification, window: g.window };
++  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
++  let closed = 0;
++  g.Notification = class {
++    onclick: (() => void) | null = null;
++    addEventListener() {}
++    close() { closed++; }
++  };
++  g.window = { isSecureContext: true, focus() {}, PushManager: function () {} };
++  Object.defineProperty(globalThis, 'navigator', {
++    configurable: true,
++    writable: true,
++    value: { userAgent: 'Mozilla/5.0 Chrome/120', serviceWorker: { getRegistration: async () => ({ getNotifications: async () => [] }), addEventListener() {}, removeEventListener() {} } },
++  });
++  try {
++    showChat('Deploy is done', { tag: 'taskdesk-t-clear' }, 't-clear');
++    const { clearShown } = await import('./webpush.ts');
++    await clearShown('t-clear');
++    assert.equal(closed, 1);
++  } finally {
++    if (nav) Object.defineProperty(globalThis, 'navigator', nav);
++    else delete g.navigator;
++    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete g[k];
++    else g[k] = v;
++  }
++});
++
+ test('a chat that lands in Needs input because it was stopped is not announced, as server push.ts shouldNotify', () => {
+   const stopped = (id: string) => ({ id, pending: 'stopped' }) as Task;
+   const done = (id: string) => ({ id, pending: 'done' }) as Task;
+diff --git a/web/notify.ts b/web/notify.ts
+index 004a4a2b5..e62c7a655 100644
+--- a/web/notify.ts
++++ b/web/notify.ts
+@@ -10,6 +10,7 @@ export function canNotify(): 'on' | 'ask' | 'off' {
+ }
+ 
+ let seen: Set<string> | null = null;
++const shown = new Map<string, Notification[]>();
+ 
+ const WHY: Record<string, string> = {
+   ask: 'has a question',
+@@ -50,9 +51,29 @@ export function notifyTeammate(text: string, taskId: string, open?: (id: string)
+ /** A system notification about a chat: a click brings the tab forward and opens it (`open`). */
+ export function showChat(title: string, opts: NotificationOptions, taskId: string, open?: (id: string) => void) {
+   const n = new Notification(title, opts);
++  const list = shown.get(taskId) ?? [];
++  list.push(n);
++  shown.set(taskId, list);
++  const drop = () => {
++    const cur = shown.get(taskId);
++    if (!cur) return;
++    const i = cur.indexOf(n);
++    if (i >= 0) cur.splice(i, 1);
++    if (!cur.length) shown.delete(taskId);
++  };
+   n.onclick = () => {
+     window.focus();
+     open?.(taskId);
+     n.close();
++    drop();
+   };
++  if (typeof n.addEventListener === 'function') n.addEventListener('close', drop);
++}
++
++/** Take the tab's own system notifications for a task out of the system list (opened in the app). */
++export function closeShown(taskId: string) {
++  const list = shown.get(taskId);
++  if (!list) return;
++  shown.delete(taskId);
++  for (const n of [...list]) n.close();
+ }
+diff --git a/web/webpush.ts b/web/webpush.ts
+index 78479ca14..6d98bb26a 100644
+--- a/web/webpush.ts
++++ b/web/webpush.ts
+@@ -2,6 +2,7 @@
+ // this browser subscribes, so a task that needs the person reaches them also with no Dreamshift tab open. The desktop
+ // app does not use it (it has its own window to bring forward).
+ import { api } from './api.ts';
++import { closeShown } from './notify.ts';
+ 
+ const inElectron = typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron');
+ 
+@@ -90,6 +91,7 @@ export async function stopWebPush(): Promise<void> {
+ 
+ /** The task's notification is stale (it was opened here): take it from the system's list. */
+ export async function clearShown(taskId: string): Promise<void> {
++  closeShown(taskId);
+   if (!webPushPossible()) return;
+   const reg = await navigator.serviceWorker.getRegistration('/');
+   for (const n of (await reg?.getNotifications({ tag: `taskdesk-${taskId}` })) ?? []) n.close();
