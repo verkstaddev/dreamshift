@@ -1,12 +1,12 @@
 # Fix branch queue
 
-Updated: round 59, 2027-01-02.
+Updated: round 60, 2027-01-02.
 
 Open PRs (slots full):
 - #8770 `fix/flaky-suite-under-load`
 - #8774 `fix/web-text-clips`
 
-Ordered fix branches (25), all rebased on upstream master `64d744035`:
+Ordered fix branches (28), all rebased on upstream master `64d744035`:
 1. `fix/framecheck-csp-ancestors` - #9348, claimed, ready to open first
 2. `fix/discord-table-urls` - #9349, claimed, ready to open next
 3. `fix/suite-load-races` - queued
@@ -32,6 +32,9 @@ Ordered fix branches (25), all rebased on upstream master `64d744035`:
 23. `fix/slash-args-message` - queued, new in round 59 (`/clear ...` and other button commands with text ran the button or lost the text)
 24. `fix/own-sessions-read-error` - queued, new in round 59 (a failed read of own-sessions.json cached an empty list and the next write overwrote old ids)
 25. `fix/excel-general-percent` - queued, new in round 59 (`General%` did not scale by 100 like Excel)
+26. `fix/archive-bot-name-search` - queued, new in round 60 (archive search did not find a Bot chat by the Bot name its row shows)
+27. `fix/desktop-stopped-notify` - queued, new in round 60 (the desktop watcher announced a task the person stopped)
+28. `fix/loop-limit-queued-unread` - queued, new in round 60 (a follow-up sent between tool calls stayed in the session and lost Queued after a usage limit)
 
 Master test fixes (round 54): `server/channels.test.ts` disables the real agent CLI; `server/discord.test.ts` waits for the forwarded message delivery before the away catch-up test.
 
@@ -44,6 +47,8 @@ Round 57: upstream moved to `d537ce17`; all queue branches were rebased. #8770 a
 Round 58: upstream stayed at `d537ce17`; #8770 and #8774 stay open and green, so no PR slots are free. `fix/inbox-snippet-emoji-cut`, `fix/ansi-reset-code` and `fix/calendar-invalid-date` each fail their focused test without the fix and pass with it. New branch `fix/cron-next-run-60s` fixes the next-run text at exactly 60 seconds, with a test that fails on master.
 
 Round 59: upstream moved to `64d744035`; all queue branches were rebased. #8770 and #8774 stay open and green with no new maintainer reply, so no PR slots are free; one short idle comment was added to each. `fix/pr-query-full-link`, `fix/aria-keys-ctrl-shift` and `fix/media-retry-fragment` each fail their focused test without the fix and pass with it. New branch `fix/slash-args-message` keeps words after a button command as a message; `fix/own-sessions-read-error` keeps own-sessions.json ids through a failed read; `fix/excel-general-percent` scales `General%` by 100 like Excel. Each new test fails with only its production fix reverted and passes with it.
+
+Round 60: upstream stayed at `64d744035`; #8770 and #8774 stay open and green with the same labels and no new maintainer reply, so no PR slots are free. `fix/suite-load-races`, `fix/gate-job-timezone` and `fix/codex-stop-hang` each fail their focused test without the fix and pass with it. New branch `fix/archive-bot-name-search` finds archived Bot chats by the Bot name on the row; `fix/desktop-stopped-notify` keeps stopped tasks quiet in the desktop watcher; `fix/loop-limit-queued-unread` returns follow-ups taken between tool calls to Queued after a usage limit. Each new test fails with only its production fix reverted and passes with it.
 
 Already fixed on master and dropped: `fix/run-now-after-stop` (#4764), `fix/homeip-url-login` (#9122), `fix/phonepanel-link-trim` (#9121), `fix/agentloop-parallel-tool-ids` (#9171), `fix/round-video-messages` (#9172), `fix/discord-forwarded-messages` (#9173), `fix/kazakh-search-fold` (#9201), `fix/shellwords-cd-git-options` (#8973, #9329), `fix/loop-followups-on-error` (#7869, #9310), `fix/schedule-end-time` (#7861, #9321), `fix/phone-i18n-scan-paths` (#9192, #9311); #8930 was fixed by #9355.
 Dropped because another PR covers the same issue: `fix/license-expr-parens` (#9216, PR #9226), `fix/acp-version-prerelease` (#9218, PR #9223), `fix/wsl-local-caller-error` (#8807, PR #9076), `fix/reminder-unicode-digits` (#7682, PR #9208), `fix/undo-done-date` (#8924, PR #9229), `fix/backup-restore-example` (#7692, PR #9073), `fix/devserver-stopped-port` (#9126, PR #9306), `fix/nonlatin-layout-shortcuts` (#9200, PR #9211).

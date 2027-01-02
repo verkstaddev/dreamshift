@@ -1,0 +1,45 @@
+name: round60
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create round 60 fix branches from upstream base
+        run: |
+          set -e
+          git config user.name Auzzy
+          git config user.email auzzybuilds@users.noreply.github.com
+          BASE=64d744035d4f0b824efbe541333345a25c309718
+          git cat-file -e "$BASE^{commit}" || { echo "::error::base commit missing"; exit 1; }
+          echo "H4sIAAAAAAACA6VUTVPbMBC9+1csF+LUjmPTQEiYtHQGDj2UHminB4YpsrUmKoqcWjIhw/Dfu5KdhICbA1w8svT09uO9FRd5Dr3erTDA+igxM2Wh+gtmsmmU/dGQtmx6QnF8AIaYsePR4DiKhiwZcPZxNIQkjo8GA6/X67XyeUEQtHOenkIvScIhBPQdwempB/Ch70FeqcyIQkFeop5+z32NqEKQQpsuPBIIskJpA4JrmIDCBVyi8e1xNGNz3yfU5BOYSPBu98TrAZRoqlLBY004BssHnx1hlAtpsFxd2rNH0ZRpv74OY7i6Dl2kpxMvAOj34QtoU8znyMEwfQdCg5kizLHUhepoKBYKmMt/DLwAVVCblSqoJgRhQmA1foEp3U/Bp0WfQCJfRkZ3Ccspv/IeS5hXetrE9Outvt0iGNzoaVFJfuHu3XQpUGSRby4U9vepYXNUXKhb2JtMoNMU2XnRA3jywGsE+Pb14uePc9LgKP4dx/GJx3dYyyAl0eqv1UljssPBMGUxZ0kUHfOUjw5ZjjtNtr7f6rT1qbPbIDwiuw3Cg4T8BvbM7zQ2GztdclFSZSUyDoWSS1rNcJaSuJ0QfNc650CmSRETccT5+d+KSd8sisgRvfJgCFedtHPdtb2zHy94EZbVRtq4aG0w8tZz//AQ0srAggmyALtlQsFiSgpTuyWye9TOPVkxo1XKsrtnKQeroanrm8CvaDVdqpKScrQJrlEKH7ZB7hpVowlpYUAmE3y8sUkIRhiJtHPZJJ8uYYa037hqC0v1uq2cSY3wFG5R8kLhM76z+ndD05y3cTRFvFLH1rNDHse41QDBJW53yTLU9b8rzf9laAPWwTZavAJt0nHwFjne0bs3SbpTix0dX8VwldqxCLxmGm2jz1CypR2MmVCVwZDetyqVlADL6Q2jKEJWRE1xDcwKkis5bKDtY4pN99bcfkxZ1K+WHckdwISAycEK+Q8ZISAUPAcAAA==" | base64 -d | gzip -d > /tmp/r60-notify.patch
+          echo "H4sIAAAAAAACA81WbU/bSBD+nl8xVSVsE8eJoxCupoWmFb37gsRJSFcJocvaXicrbK+zuyZwwH+/mbVDQgttIlWn+xLb+zLzzMwzzyQVWQa93kwYYH3N1Q1XfcP0dS60CQynHw3xazsdUab8FrJ0kGbj8HAUBOn4MImzNEsgHAzGo1Gn1+u9brnT7XZ/YP3jR+iFwwN/DF16hGPAFdp0HaaSubjh52zGI8hFIRAmK1PQnHYcH1wPPhzDfQcAmEYHJuCLmuVuwUwy59olZ2gmDod4+B6MMDlacr468Oj54Ew+4Qa+GFVz76iDi/jT6X7nHDJMAbmGdjGFT9JAMmcG4jswc26/S1ZwIIxKLkHP5VJvQOwCJLLUBih4+ACXtALQIIylsQC1YabWiHDlB1dXrxMTwdB/iuEvds17dQXhKEIgPLm2MEQZy1u8hAYjtEeI8OyZVKUoZ5CKGYaGwVP4m/4l3lVbIQjXCL6IW8jlTJTOytzVEf22lUg5r05tNTYy6VL05GfxEiwvIDg6KFjlusYmzgQixQpd2hRdYc0oSptoWdqIKddNeYRxvN0ANI7bpG3n/qnOxEObCVhKhd61EXkOlnhg5IzbjD7Dw7dKxj88VqwBIw3LfRiQEWJmtwPbMHOTlVWNmBQ6tmEiM+0m4U+fd89zajakqFSPjm9Li0rh/qXDkoL3WVW9/e0wdK5sn+3KseFzY/Yimhtac8gxxJtJBW4DegEyw6PkDuvztn2uEFCXk5HJ+ntuTKWjfh/lcF7HQSKL/gp0nxLWt8g9TEz6Q918UTJXavluNMzYMD4YBMHB+CAcDdmQ/UQtXxXKViPD0H+HGomPcEAayW8rqUxburPJ17/PJ7+fYvmGgwHJ2Grf3FUcJmvKvL84xkP3tiqY5IvLqyPo7+/DBfIlqZXGzGJCbZvxWwMVXvGhJCIhdWiZl2kA+327HWExFdH2wR5pLP2BLVmw8q5xYe+05YW5zJGujT7Tteli6lljluwnEVopYq7gkSLokbFTzAVa4qoALQu+RC6QzFmrZN/RTRsSZ2RRYT/FSvDMR4rkKVrCcETq04P9oB00gej02pRldZkYgQLzNEciOBfJ9fsLdIgMEqmDATvWr31rXNvXZJm2S9o5hj1MtMVz8pSpR5/6vfkg0FiMSv1ZY5TuwvMilG6Zc2zo+04PEKypVdkOvLMWzSVyognZBKugTdCGbQJE4FvhQr1aePDwAO6bN+hnbw/mTJ8rl25pcu2RquyW5Ndn3a4FQGXch5eq0P0PqnBEE/JkNSI3itMSeYcqdbeoEjkLyNMvKRk8Untj3dr/TqF/SP+dhvhYy8Ivyx7K7T5M7b+vaYQN3Pa2m/KM1bmBg4FPylBI7CmUHu+ImjrC8ZyvBYD27WRkmFoquZ2ZwabmCE38kFoQaN86LZFnmGKZZZpjvrTEE2RxPesKLMFyLnLSKkFjAktRcYYOSjSpr0VFVpGiARl8ocHZpi5i6gyncbprnpqBZl/Xc8x+1lXKzNPX65pw7H5P+/8Htp93CmLHiUyjyk4Tqh3Iymi6E3Oc1Bu3VmPC0mkt96vlxcmLA4VE50bwJVeRfdckPlNa+SLVFFSNBGAapm2An2VdGj2lsVJxJFf5rVXs7g5gE38zFe87/wKKBb+7KQ0AAA==" | base64 -d | gzip -d > /tmp/r60-search.patch
+          echo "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" | base64 -d | gzip -d > /tmp/r60-agent.patch
+          git checkout -q -B fix/desktop-stopped-notify "$BASE"
+          git apply --check /tmp/r60-notify.patch || { echo "::error::apply check notify failed"; exit 1; }
+          git apply /tmp/r60-notify.patch
+          git add electron/watch.cjs electron/watch.test.cjs
+          git diff --cached --check || { echo "::error::diff check failed"; exit 1; }
+          git commit -q -m "Desktop watcher: do not notify about tasks the person stopped"
+          git push -q --force origin "HEAD:refs/heads/fix/desktop-stopped-notify" || { echo "::error::push notify failed"; exit 1; }
+          echo "PUSHED fix/desktop-stopped-notify $(git rev-parse HEAD)"
+          git checkout -q -B fix/archive-bot-name-search "$BASE"
+          git apply --check /tmp/r60-search.patch || { echo "::error::apply check search failed"; exit 1; }
+          git apply /tmp/r60-search.patch
+          git add server/tasklist.ts server/tasklist.test.ts
+          git diff --cached --check || { echo "::error::diff check failed"; exit 1; }
+          git commit -q -m "Archive search: find Bot chats by the Bot name on the row"
+          git push -q --force origin "HEAD:refs/heads/fix/archive-bot-name-search" || { echo "::error::push search failed"; exit 1; }
+          echo "PUSHED fix/archive-bot-name-search $(git rev-parse HEAD)"
+          git checkout -q -B fix/loop-limit-queued-unread "$BASE"
+          git apply --check /tmp/r60-agent.patch || { echo "::error::apply check agent failed"; exit 1; }
+          git apply /tmp/r60-agent.patch
+          git add server/runner.ts server/loopunread.test.ts
+          git diff --cached --check || { echo "::error::diff check failed"; exit 1; }
+          git commit -q -m "Own agent loop: a message taken before a usage limit waits as Queued"
+          git push -q --force origin "HEAD:refs/heads/fix/loop-limit-queued-unread" || { echo "::error::push agent failed"; exit 1; }
+          echo "PUSHED fix/loop-limit-queued-unread $(git rev-parse HEAD)"
