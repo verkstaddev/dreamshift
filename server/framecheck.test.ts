@@ -10,4 +10,10 @@ test('frameAllowed: X-Frame-Options and frame-ancestors decide', () => {
   assert.equal(frameAllowed({ 'content-security-policy': "frame-ancestors 'self' https://example.com" }), false);
   assert.equal(frameAllowed({ 'content-security-policy': 'frame-ancestors *' }), true);
   assert.equal(frameAllowed({ 'content-security-policy': "script-src 'self'" }), true);
+  // A CSP frame-ancestors directive overrides X-Frame-Options.
+  assert.equal(frameAllowed({ 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': 'frame-ancestors *' }), true);
+  assert.equal(frameAllowed({ 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; frame-ancestors https:" }), true);
+  assert.equal(frameAllowed({ 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'none'" }), false);
+  assert.equal(frameAllowed({ 'x-frame-options': 'DENY', 'content-security-policy': "script-src 'self'" }), false);
+  assert.equal(frameAllowed({ 'x-frame-options': 'DENY', 'content-security-policy': ["default-src 'self'", 'frame-ancestors *'] }), true);
 });

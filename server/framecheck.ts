@@ -15,15 +15,19 @@ const AGENTS = { http: new http.Agent({ keepAlive: false }), https: new https.Ag
 
 /** Whether these response headers let a page of another origin frame it. Pure; tested. */
 export function frameAllowed(headers: Record<string, string | string[] | undefined>): boolean {
-  const xfo = [headers['x-frame-options']].flat().filter(Boolean).join(',').toLowerCase();
-  if (/\b(deny|sameorigin)\b/.test(xfo)) return false;
   const csp = [headers['content-security-policy']].flat().filter(Boolean).join(';').toLowerCase();
+  let ancestors = false;
   for (const part of csp.split(/[;,]/)) {
     const d = part.trim();
-    if (!d.startsWith('frame-ancestors')) continue;
+    if (!/^frame-ancestors(?:\s|$)/.test(d)) continue;
+    ancestors = true;
     const sources = d.slice('frame-ancestors'.length).trim().split(/\s+/).filter(Boolean);
     if (!sources.includes('*') && !sources.includes('https:')) return false;
   }
+  // A CSP frame-ancestors directive supersedes X-Frame-Options: browsers ignore the header when it is present.
+  if (ancestors) return true;
+  const xfo = [headers['x-frame-options']].flat().filter(Boolean).join(',').toLowerCase();
+  if (/\b(deny|sameorigin)\b/.test(xfo)) return false;
   return true;
 }
 
