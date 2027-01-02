@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { I } from "./icons.tsx";
 import { useT } from "./i18n.ts";
 import { useRetrySrc } from "./mediaretry.ts";
+import { isVideoPath } from "./mediaext.ts";
 import { IconButton } from "./ui.tsx";
 import { iconButtonClass } from "./ui/classes.ts";
 import { Button as UiButton } from "./components/ui/button.tsx";
@@ -13,7 +14,7 @@ const GLASS = "bg-glass text-on-glass hover:bg-glass-hover hover:text-on-glass a
 
 /** A file on the server goes through /media; a local preview (blob:, data:) is used as it is. */
 export const mediaSrc = (p: string) => (/^(blob|data):/.test(p) ? p : `/media?path=${encodeURIComponent(p)}`);
-export const isVideo = (p: string) => /\.(mp4|webm|mov)$/i.test(p);
+export const isVideo = isVideoPath;
 
 const MAX = 5;
 

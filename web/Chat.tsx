@@ -55,6 +55,7 @@ import { widgetVersions } from "./widget.ts";
 import { appPage, linkChoice, openExternal, openLink, openLinkAs, previewLink, safeHref } from "./links.ts";
 import { LinkChoicePopup } from "./LinkChoice.tsx";
 import { Lightbox, isVideo, mediaSrc } from "./Lightbox.tsx";
+import { isImagePath, isMediaPath } from "./mediaext.ts";
 import { useRetrySrc } from "./mediaretry.ts";
 import { useModels } from "./Models.tsx";
 import { providerOf } from "./provideraccount.ts";
@@ -166,12 +167,10 @@ function CompactRow({ ev }: { ev: Ev<"compact"> }) {
   );
 }
 
-const MEDIA_RE = /\.(mp4|webm|mov|png|jpe?g|gif|webp)$/i;
-
 /** Media of a card: the `media` paths plus file:// links that point to a video or image. */
 export function mediaOf(ev: { media?: string[]; links: Link[] }): string[] {
   const fromLinks = ev.links
-    .filter((l) => l.url.startsWith("file://") && MEDIA_RE.test(l.url))
+    .filter((l) => l.url.startsWith("file://") && isMediaPath(l.url))
     .map((l) => {
       const raw = l.url.slice("file://".length);
       try {
@@ -195,7 +194,7 @@ export function QuoteBlock({ quote, source, onClick, onRemove }: { quote: Quote;
   const tr = useT();
   const who = quote.who === "the agent's message" ? tr("Agent") : quote.who === "my message" ? tr("You") : quote.who.replace(/'s message$/, "");
   const { files, refs } = splitAttachments(source ?? "");
-  const images = files.filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f));
+  const images = files.filter((f) => isImagePath(f));
   const parts = refParts(quote.excerpt);
   // The thumbnail: the first image the excerpt names, else the message's first image.
   const named = parts.flatMap((p) => (typeof p === "string" ? [] : [refs.get(p.n)])).find((f): f is string => !!f && images.includes(f));
@@ -296,7 +295,7 @@ function UserMsg({ text, author, label, voice, onVoiceRetry, onVoiceCancel, chil
   const body = stripRefs(quote ? rest.trim() : whole);
   // Images show as tiles under the text, picked elements as a short list; the text itself names none of them.
   const listed = picks;
-  const media = files.filter((f) => /\.(png|jpe?g|gif|webp|mp4|webm|mov)$/i.test(f));
+  const media = files.filter((f) => isMediaPath(f));
   const other = files.filter((f) => !media.includes(f));
   // A teammate's message is a bubble too, on the left with a small name on top (mine stay on the right).
   const fromOther = !!author && author !== myId();
