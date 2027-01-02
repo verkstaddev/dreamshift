@@ -223,3 +223,20 @@ test('a project shortcut moves only a blank box with no files', () => {
   assert.equal(canMoveDraft('', 1), false);
   assert.equal(canMoveDraft('Keep this draft', 1), false);
 });
+
+test('New chat starts with only an attachment or a picked element, but not with only a failed upload', async () => {
+  const draft = (await import('./newdraft.ts')) as typeof import('./newdraft.ts') & {
+    canStartNew?: (text: string, said: boolean, items: readonly { error?: string }[]) => boolean;
+  };
+  assert.equal(typeof draft.canStartNew, 'function');
+  const canStartNew = draft.canStartNew!;
+  assert.equal(canStartNew('', false, []), false);
+  assert.equal(canStartNew('  \n', false, []), false);
+  assert.equal(canStartNew('Fix the chart', false, []), true);
+  assert.equal(canStartNew('', true, []), true);
+  assert.equal(canStartNew('', false, [{ error: 'Upload failed' }]), false);
+  assert.equal(canStartNew('', false, [{}]), true);
+  assert.equal(canStartNew('', false, [{ error: 'Upload failed' }, {}]), true);
+  const src = readFileSync(new URL('./NewSession.tsx', import.meta.url), 'utf8');
+  assert.equal(src.match(/canStartNew\(/g)?.length, 2, 'Enter and Start both read attachments');
+});

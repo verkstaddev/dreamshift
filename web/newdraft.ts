@@ -167,6 +167,12 @@ export function canMoveDraft(text: string, fileCount: number): boolean {
   return !text.trim() && fileCount === 0;
 }
 
+/** Whether New chat has something to start with: typed words, dictated words, or an attachment or picked element
+ *  that did not fail to upload. */
+export function canStartNew(text: string, said: boolean, items: readonly { error?: string }[]): boolean {
+  return !!text.trim() || said || items.some((it) => !it.error);
+}
+
 const key = 'new-draft:waiting';
 
 export function readWaiting(): Draft[] {

@@ -1,6 +1,6 @@
 import { Camera } from "./Camera.tsx";
 // Start a task like a new session in Claude Code desktop: a big composer in the middle, folder and model in its bar.
-import { type Draft, type startFiles, AUTO_FOLDER, NEW_DRAFT_FILES, backDraft, canMoveDraft, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
+import { type Draft, type startFiles, AUTO_FOLDER, NEW_DRAFT_FILES, backDraft, canMoveDraft, canStartNew, draftPlace, keptId, openDraft, read, saveDraft, shownError, write } from './newdraft.ts';
 import { modKey } from './keys.ts';
 import { RefChips, useAttachments } from './Attach.tsx';
 import { dropRef, goneRefs, plainRefs, promptFirstLine } from './imagerefs.ts';
@@ -375,7 +375,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
     }
     const said = dictation.working > 0 || voice.recording;
     const text = plainRefs(prompt).trim();
-    if ((!text && !said) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)) return;
+    if (!canStartNew(text, said, files.items) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)) return;
     const cron = !incognito ? toCron(repeat) : null;
     if (cron && said) return setLocalError(tr('A chat that repeats needs written words: wait for the dictated text, or turn Repeat off.'));
     const take = takeWorking('new');
@@ -854,7 +854,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
                   {voice.recording ? <VoiceBar voice={voice} /> : <DictationState box="new" />}
                   {!dictation.working && <VoiceMic voice={voice} />}
                   {!voice.recording && (
-                    <Button variant="primary" className="send" disabled={(!prompt.trim() && !dictation.working) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)} onClick={() => void submit()} tip={dictation.working ? tr('Start: the dictated text follows once it is written down · ↵') : tr('Start · ↵')} aria-label={tr('Start##verb')}>
+                    <Button variant="primary" className="send" disabled={!canStartNew(plainRefs(prompt).trim(), dictation.working > 0 || voice.recording, files.items) || (!incognito && cwd !== AUTO_FOLDER && !info?.exists)} onClick={() => void submit()} tip={dictation.working ? tr('Start: the dictated text follows once it is written down · ↵') : tr('Start · ↵')} aria-label={tr('Start##verb')}>
                       <I.arrowUp />
                     </Button>
                   )}
