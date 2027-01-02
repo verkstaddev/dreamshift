@@ -16,7 +16,7 @@ jobs:
           git config user.email auzzybuilds@users.noreply.github.com
           cp -r .github/round62 /tmp/round62
           git fetch -q https://github.com/dreamshiftdev/dreamshift.git '+refs/heads/master:refs/remotes/up/master'
-          BASE=$(git rev-parse refs/remotes/up/master)
+          BASE=c11b4b6682fe092cf1d0c1c76d1f214f25edf312
           git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
           git merge --no-ff --no-edit "$BASE" -m "Merge remote-tracking branch 'refs/remotes/up/master'"
           git push -q origin "HEAD:master"
