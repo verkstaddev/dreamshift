@@ -14,6 +14,7 @@ jobs:
           set -e
           git config user.name Auzzy
           git config user.email auzzybuilds@users.noreply.github.com
+          cp -r .github/round61 /tmp/round61
           git fetch -q https://github.com/dreamshiftdev/dreamshift.git '+refs/heads/master:refs/remotes/up/master'
           BASE=$(git rev-parse refs/remotes/up/master)
           git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
@@ -33,8 +34,8 @@ jobs:
             set -- $pair
             n=$1; b=$2; shift 2; msg="$*"
             git checkout -q -B "$b" "$BASE"
-            git apply --check ".github/round61/$n.patch"
-            git apply ".github/round61/$n.patch"
+            git apply --check "/tmp/round61/$n.patch"
+            git apply "/tmp/round61/$n.patch"
             git add -A
             git diff --cached --check
             git commit -q -m "$msg"
